@@ -9,7 +9,8 @@ Saute si les executables ne sont pas construits :
 
     cmake -S raven -B build/raven && cmake --build build/raven --config Release
 
-RAVEN_BUILD_DIR designe un autre dossier de build.
+RAVEN_BUILD_DIR designe un autre dossier de build. RAVEN_RING_PREFIX donne le prefixe
+de la source anneau (« shm: » ici ; « rvnring: » pour le raven de Vigie).
 """
 
 import os
@@ -22,6 +23,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
+RING = os.environ.get("RAVEN_RING_PREFIX", "shm:")
 
 
 def _build_dir():
@@ -91,7 +93,7 @@ def enregistrement(tmp_path_factory):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.0)
     rec = subprocess.Popen([str(_exe("raven")), "--desc", str(DESC),
-                            "--source", "shm:" + segment, "--port", str(port)],
+                            "--source", RING + segment, "--port", str(port)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     etats = []
     try:
@@ -181,7 +183,7 @@ def test_reste_pilotable_quand_le_visualiseur_ne_lit_plus(tmp_path):
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.0)
     rec = subprocess.Popen([str(_exe("raven")), "--desc", str(DESC),
-                            "--source", "shm:" + segment, "--port", str(port)],
+                            "--source", RING + segment, "--port", str(port)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(1.0)
