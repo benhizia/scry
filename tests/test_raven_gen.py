@@ -96,3 +96,39 @@ def test_tableau_de_structures_expanse(tmp_path):
 
     # Un tableau de scalaires n'est pas expanse : il porte deja son count.
     assert "float 96 8 3 -1 - gains" in text
+
+
+def test_champs_de_bits(tmp_path):
+    """Un champ de bits devient sa nature, son unite de stockage et une ligne 'bits'."""
+    from scry.config import load_config
+    from scry.parsing.introspect import Introspector
+    header = tmp_path / "bits.hpp"
+    header.write_text(
+        "#include <cstdint>\n"
+        "enum class Mode : uint8_t { Off, On, Auto };\n"
+        "struct Etat {\n"
+        "    uint32_t seq;\n"
+        "    uint32_t mode : 3;\n"
+        "    int32_t delta : 5;\n"
+        "    uint32_t flag : 1;\n"
+        "    uint32_t rest : 23;\n"
+        "    uint16_t a : 4;\n"
+        "    uint16_t b : 12;\n"
+        "};\n")
+    it = Introspector(load_config())
+    structs = it.parse([str(header)])
+    written = raven.generate(it.variables, [], str(tmp_path), "t", [str(header)],
+                             structs=structs, type_names=["Etat"])
+    lines = open(written[0]).read().splitlines()
+
+    def after(path):
+        i = next(k for k, l in enumerate(lines) if l.endswith(" " + path))
+        return lines[i], lines[i + 1]
+
+    assert any(l.startswith("channel 0 0 12 7 Etat") for l in lines)  # 7 champs, sans les lignes bits
+    assert after("mode") == ("field 1 -1 uint 4 4 1 -1 - mode", "bits 0 3")
+    assert after("delta") == ("field 2 -1 int 4 4 1 -1 - delta", "bits 3 5")
+    assert after("flag") == ("field 3 -1 uint 4 4 1 -1 - flag", "bits 8 1")
+    assert after("rest") == ("field 4 -1 uint 4 4 1 -1 - rest", "bits 9 23")
+    assert after("a") == ("field 5 -1 uint 8 2 1 -1 - a", "bits 0 4")
+    assert after("b") == ("field 6 -1 uint 8 2 1 -1 - b", "bits 4 12")
