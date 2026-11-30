@@ -8,7 +8,7 @@ from scry.codegen import raven
 
 pytestmark = toolchain.needs_castxml
 
-HEADER = os.path.join(os.path.dirname(__file__), "..", "raven", "demo", "sim_state.h")
+HEADER = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "sim_state.h")
 
 
 @pytest.fixture(scope="module")
@@ -52,7 +52,7 @@ def test_struct_comme_canal(tmp_path):
     """Mode reseau : un canal par struct (message), sans glue de publication."""
     from scry.config import load_config
     from scry.parsing.introspect import Introspector
-    header = os.path.join(os.path.dirname(__file__), "..", "raven", "tests", "net",
+    header = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "net",
                           "03_multicast", "shared.hpp")
     it = Introspector(load_config())
     structs = it.parse([header])
@@ -75,7 +75,7 @@ def test_tableau_de_structures_expanse(tmp_path):
     """
     from scry.config import load_config
     from scry.parsing.introspect import Introspector
-    header = os.path.join(os.path.dirname(__file__), "..", "raven", "tests", "net",
+    header = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "net",
                           "06_complex_structs", "shared.hpp")
     it = Introspector(load_config())
     structs = it.parse([header])

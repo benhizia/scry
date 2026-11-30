@@ -1,27 +1,21 @@
 # Consignes pour Claude Code
 
 - État du projet et travail restant : `docs/PASSATION.md`. À lire en premier.
-- Deux produits dans ce dépôt :
-  - **Scry** (`src/scry`, Python) : outil de build qui lit les headers C++
-    (castxml + pygccxml) et génère du code (Jinja) ;
-  - **RAVEN** (`raven/`, C++17) : acquisition, enregistrement et
-    visualisation temps réel. Tout ce qui tourne à l'exécution est en C++ ;
-    pas de Python dans `raven.exe`.
+- **Scry** (`src/scry`, Python) : outil de build qui lit les headers C++
+  (castxml + pygccxml) et génère du code (Jinja), dont la glue et les
+  `.rvndesc` de RAVEN (`scry raven`).
+- **RAVEN n'est plus ici** : il vit dans le dépôt Vigie (`apps/raven`,
+  `libs/flow`), qui lit ce dépôt pour `scry raven` et lance
+  `tests/test_raven_e2e.py` contre ses propres binaires. Les headers qui
+  servent de corpus aux tests du générateur sont dans `tests/fixtures/raven`.
 - Langue : français partout (doc, commentaires, messages de commit, messages
   à l'utilisateur). Les commentaires du code C++ et Python sont sans accents,
   comme le code existant.
 - Tests :
   - Scry : `pytest` (certains tests ont besoin de castxml et d'un compilateur,
     et sont sautés sinon) ;
-  - RAVEN : `cmake -S raven -B build/raven && cmake --build build/raven`, puis
-    `ctest --test-dir build/raven`, et `pytest tests/test_raven_e2e.py`.
-    Sous Windows, ajouter `-G "Visual Studio 17 2022" -A x64` et
-    `-DPython3_EXECUTABLE=<racine>/.venv/Scripts/python.exe` : CMake fait
-    appeler `scry raven`, et l'interpréteur système n'a ni pygccxml ni castxml.
-    `--config Release` sur le build et `-C Release` sur ctest.
-- RAVEN est construit par plugins : une source (`ISource`, déclarée dans
-  `raven/src/engine/sources.cpp`) ne fait que le transport ; le moteur
-  (`Engine`) ne sait pas d'où viennent les trames. Garder cette séparation.
+  - chaîne RAVEN de bout en bout : `tests/test_raven_e2e.py`, sauté sans
+    binaires RAVEN ; c'est le build de Vigie qui le lance (`RAVEN_BUILD_DIR`).
 - Pas de `pkill -f` avec un motif qui apparaît dans la commande elle-même :
   il tue le shell qui l'exécute.
 - `scry raven --type` est pris par le filtrage des types : pour une struct

@@ -5,12 +5,9 @@ protocole texte, raven-cat relit le .rvn. C'est la preuve que le descripteur
 genere par Scry, la glue du simulateur, l'anneau partage, l'enregistreur et le
 relecteur s'accordent sur le meme layout.
 
-Saute si les executables ne sont pas construits :
-
-    cmake -S raven -B build/raven && cmake --build build/raven --config Release
-
-RAVEN_BUILD_DIR designe un autre dossier de build. RAVEN_RING_PREFIX donne le prefixe
-de la source anneau (« shm: » ici ; « rvnring: » pour le raven de Vigie).
+RAVEN vit dans le depot Vigie : c'est son build qui lance ce test, contre ses
+binaires (RAVEN_BUILD_DIR). Saute si aucun build RAVEN n'est trouve.
+RAVEN_RING_PREFIX donne le prefixe de la source anneau (« rvnring: » par defaut).
 """
 
 import os
@@ -23,20 +20,16 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-RING = os.environ.get("RAVEN_RING_PREFIX", "shm:")
+RING = os.environ.get("RAVEN_RING_PREFIX", "rvnring:")
 
 
 def _build_dir():
-    """Dossier de build a tester. RAVEN_BUILD_DIR d'abord, sinon le plus
-    RECENT des build/raven* : plusieurs dossiers coexistent souvent, et prendre
-    le premier par ordre alphabetique revenait a tester un vieux binaire sans
-    que rien ne le dise."""
+    """Dossier de build a tester : RAVEN_BUILD_DIR seulement, donne par le
+    build de Vigie. Les anciens build/raven* de ce depot viennent d'un RAVEN
+    retire d'ici : les tester serait tester un vieux binaire sans le dire."""
     candidats = []
     if os.environ.get("RAVEN_BUILD_DIR"):
         candidats.append(Path(os.environ["RAVEN_BUILD_DIR"]))
-    if (ROOT / "build").is_dir():
-        candidats += sorted((ROOT / "build").glob("raven*"),
-                            key=lambda p: p.stat().st_mtime, reverse=True)
     for base in candidats:
         for exe_dir in (base / "Release", base):        # multi-config, puis simple
             raven = exe_dir / "raven.exe"
@@ -52,8 +45,8 @@ BUILD, EXE_DIR, DESC = _build_dir()
 
 pytestmark = pytest.mark.skipif(
     BUILD is None,
-    reason="RAVEN pas construit : cmake -S raven -B build/raven && "
-           "cmake --build build/raven --config Release")
+    reason="RAVEN pas construit : il se construit et se teste depuis le depot Vigie "
+           "(RAVEN_BUILD_DIR)")
 
 
 def _exe(nom):
