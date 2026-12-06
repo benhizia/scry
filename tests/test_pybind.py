@@ -78,7 +78,8 @@ def _render():
 
 def test_noms():
     assert pybind.split_last("a::B<c::D, 8>::E") == ("a::B<c::D, 8>", "E")
-    assert pybind.py_type_name("RingBuffer<testgen::SensorSample, 8>") == "RingBuffer_SensorSample_8"
+    assert (pybind.py_type_name("RingBuffer<testgen::SensorSample, 8>")
+            == "RingBuffer_SensorSample_8")
     assert pybind.py_identifier("from") == "from_"
     assert pybind.py_identifier("lat") == "lat"
 

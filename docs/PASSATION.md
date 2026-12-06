@@ -1,11 +1,37 @@
 # Passation : où en est le projet, ce qui reste à faire
 
-> Rapport écrit pour reprendre le travail avec Claude Code en local. État au
-> 30 septembre 2026, `main` = `1a7d25a` (PR 1 à 8 fusionnées). La vérification
-> Windows que ce rapport demandait en premier a été faite en local le même
-> jour : voir § 1.3.
+> Rapport écrit pour reprendre le travail avec Claude Code en local. Le § 0
+> donne l'état au 6 décembre 2026 ; les § 1 à 3 sont l'état au 30 septembre
+> 2026 (`main` = `1a7d25a`), gardé pour l'historique : tout ce qui y concerne
+> RAVEN vit maintenant dans le dépôt Vigie.
 
-## 1. Où on en est
+## 0. État au 6 décembre 2026
+
+**Scry seul.** RAVEN a déménagé dans Vigie (30 nov. 2026), où il est devenu le
+noyau `vigie-core` ; Scry ne garde que ce qui lit les headers. Son lien avec
+Vigie est le descripteur `.rvndesc`, écrit par `scry raven` : canaux, champs,
+champs de bits (`bits <début> <largeur>`), énumérations, unités et, depuis le
+6 décembre, endianness (`--endian big`). Vigie ne lit jamais de header.
+
+**Branches.** La PR 10 (`claude/endianness`, fusionnée le 6 déc.) a amené
+dans `main` les champs de bits du `.rvndesc`, le préfixe `RAVEN_RING_PREFIX`,
+le retrait de `raven/` et `scry raven --endian`. `claude/nettoyage-docs` y
+ajoute la piste F1 (code mort, lint, `ruff check .` sur tout le dépôt), le
+README, AMELIORATIONS et ce document.
+
+**Tests.** Toute la suite passe, sauf `test_verify_reel.py::
+test_stl_de_debug_est_detectee`, qui dépend de la chaîne `cl /MDd` de la
+machine, pas du code.
+
+**Ce qui reste, dans l'ordre proposé** (détail dans
+[AMELIORATIONS.md](AMELIORATIONS.md)) :
+1. **A1, la CI** Linux et Windows/MSVC : la validation reste manuelle ;
+2. **E1, le cache de parsing** par défaut : 9,3 s à froid, 0,49 s avec cache ;
+3. pour Vigie : les **routes du dispatch** générées depuis la configuration
+   (kit X3 de Vigie) et un **test d'ordre des champs de bits** compilé (A3) ;
+4. **C2**, l'édition des valeurs dans les IHM, puis la phase 3.
+
+## 1. Où on en est (30 septembre 2026)
 
 ### 1.1 Scry (outil de build, Python)
 
@@ -114,7 +140,11 @@ git worktree add ../switchspy origin/claude/describe-selected-011CUvmX5APbfMHaiM
 # le code est dans ../switchspy/SwitchSpy
 ```
 
-## 3. Ce qui reste à faire, dans l'ordre proposé
+## 3. Ce qui restait à faire au 30 septembre (historique)
+
+> RAVEN est dans Vigie depuis le 30 novembre 2026 : relais, santé, rejeu,
+> prédicats, forçage et build Windows y sont faits ou suivis
+> (`docs/reste_a_faire.md` de Vigie). Ce qui suit n'est plus à faire ici.
 
 ### 3.1 Reprise de SwitchSpy (suite du plan)
 
@@ -190,8 +220,8 @@ Dans [RAVEN_CONTOUR.md](RAVEN_CONTOUR.md) :
 
 ### 3.4 Autres points ouverts
 
-- Pointeurs suivis (struct de pointeurs) et champs de bits : non gérés dans
-  le `.rvndesc`.
+- Pointeurs suivis (struct de pointeurs) : non gérés dans le `.rvndesc`. Les
+  champs de bits le sont depuis (PR 10).
 - Relecture d'un `.rvn` dans `raven-view` et rejeu : absents.
 - Validation MSVC : **faite** pour RAVEN et pour Scry (§ 1.3), en boucle
   locale seulement. Reste la CI, piste A1 d'[AMELIORATIONS.md](AMELIORATIONS.md) :
@@ -212,16 +242,15 @@ Dans [RAVEN_CONTOUR.md](RAVEN_CONTOUR.md) :
     `VectorView` garde le conteneur et non ses octets : un `push_back` du côté
     C++ ne laisse pas une vue pendante.
   - La suite Scry compte 357 tests depuis, contre 291 avant.
-- Il ne reste **aucune branche** : `main` porte tout. Les branches `claude/*`,
-  `feature/*`, `docs/*` et l'atelier `raven` ont été supprimées le 1er octobre
-  2026, toutes entièrement fusionnées. Repartir de `main`.
+- Au 1er octobre 2026, il ne restait aucune branche (voir le § 0 pour
+  aujourd'hui).
 - La PR 1 d'InterfaceInspector (SwitchSpy) est toujours ouverte.
 
 ## 4. Documents de référence
 
 | Document | Contenu |
 |---|---|
-| `raven/README.md` | workflow, construction, choix du logiciel minimal |
+| Vigie, `docs/reste_a_faire.md` | l'état de RAVEN, devenu le noyau de Vigie |
 | [RAVEN_CONTOUR.md](RAVEN_CONTOUR.md) | contour fonctionnel et feuille de route |
 | [RAVEN_GLUE.md](RAVEN_GLUE.md) | ce que Scry génère pour RAVEN, qui fait quoi |
 | [RAVEN_REPRISE_SWITCHSPY.md](RAVEN_REPRISE_SWITCHSPY.md) | plan de reprise de SwitchSpy |

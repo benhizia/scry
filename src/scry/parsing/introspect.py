@@ -17,7 +17,7 @@ plusieurs fichiers. Elle plante sur les hierarchies de templates de la STL :
 
 La classe de base existe dans l'AST mais pas dans la liste aplatie construite
 par la fusion. C'est reproductible des qu'un header inclut <variant>,
-<optional>, <string> ou <map>, donc en pratique des qu'on sort du C 
+<optional>, <string> ou <map>, donc en pratique des qu'on sort du C
 structurel. On refait ici le pipeline utile a la main, et la fusion se passe
 plus haut, sur des dataclasses plates ou elle est triviale et verifiable.
 

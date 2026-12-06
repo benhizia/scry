@@ -1,7 +1,7 @@
 """Tests du decodage memoire.
 
 BufferSource suffit : la meme fonction decode() sert ensuite sur une
-SharedMemorySource, l'interface etant identique. Aucun castxml requis.
+ShmChannelSource (runtime/shm.py), l'interface etant identique. Aucun castxml requis.
 """
 
 import struct as _struct

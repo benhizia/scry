@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from autotest import (Runner, ScenarioTimeout, TickStats, check, cycles, diff, expect,
+from autotest import (Runner, TickStats, check, cycles, diff, expect,
                       record, scenario, snapshot, until)
 
 

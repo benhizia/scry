@@ -60,27 +60,6 @@ class BufferSource(MemorySource):
         return bytes(self.buffer[offset:offset + size])
 
 
-class SharedMemorySource(MemorySource):
-    """Lecture d'un segment de memoire partagee POSIX ou Windows.
-
-    Utilise multiprocessing.shared_memory, disponible depuis Python 3.8. Le
-    producteur C++ doit creer le segment sous le meme nom ; sous Windows cela
-    correspond a un mapping de fichier nomme.
-    """
-
-    def __init__(self, name: str):
-        from multiprocessing import shared_memory
-        self._shm = shared_memory.SharedMemory(name=name)
-
-    def read(self, offset: int, size: int) -> Optional[bytes]:
-        if offset < 0 or offset + size > self._shm.size:
-            return None
-        return bytes(self._shm.buf[offset:offset + size])
-
-    def close(self):
-        self._shm.close()
-
-
 def decode(source: MemorySource, field: model.Field) -> Optional[str]:
     """Valeur lisible d'un champ, ou None si non decodable."""
     if source is None or field.size is None or field.is_static:

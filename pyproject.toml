@@ -57,6 +57,11 @@ where = ["src"]
 [tool.ruff]
 line-length = 100
 target-version = "py39"
+# « ruff check . » couvre src/, tests/ et autotest/ ; pas les sorties ni les tiers.
+extend-exclude = ["Data", "Generated", "build", "third_party"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
 
 # Les tests portent sur le modele, qui ne depend ni de castxml ni de pygccxml.
 # Data/ ne contient que les headers d'essai, pas des tests.
