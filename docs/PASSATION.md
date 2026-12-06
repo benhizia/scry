@@ -19,13 +19,13 @@ le retrait de `raven/` et `scry raven --endian`. `claude/nettoyage-docs` y
 ajoute la piste F1 (code mort, lint, `ruff check .` sur tout le dépôt), le
 README, AMELIORATIONS et ce document.
 
-**Tests.** Toute la suite passe, sauf `test_verify_reel.py::
-test_stl_de_debug_est_detectee`, qui dépend de la chaîne `cl /MDd` de la
-machine, pas du code.
+**Tests.** Toute la suite passe, sous Linux et sous Windows, en CI. Le test
+`test_stl_de_debug_est_detectee`, qu'on croyait lié à la machine, révélait en
+fait un libellé de `cl` récent que `scry verify` ne reconnaissait pas (corrigé).
 
 **Ce qui reste, dans l'ordre proposé** (détail dans
 [AMELIORATIONS.md](AMELIORATIONS.md)) :
-1. **A1, la CI** Linux et Windows/MSVC : la validation reste manuelle ;
+1. ~~**A1, la CI**~~ : faite (`claude/ci`), Linux et Windows, 357 tests ;
 2. **E1, le cache de parsing** par défaut : 9,3 s à froid, 0,49 s avec cache ;
 3. pour Vigie : les **routes du dispatch** générées depuis la configuration
    (kit X3 de Vigie) et un **test d'ordre des champs de bits** compilé (A3) ;

@@ -88,7 +88,7 @@ copie, 361 tests. Trois faiblesses dominent :
 
 | ID | Piste | Axe | Valeur | Effort | Priorité |
 |---|---|---|---|---|---|
-| A1 | CI Linux + Windows/MSVC | Fiabilité | 5 | M | P1 |
+| A1 | CI Linux + Windows/MSVC | Fiabilité | 5 | M | P1, fait |
 | A2 | Rejouer `scry verify` et la démo sous MSVC réel | Fiabilité | 5 | S | P1, fait |
 | A3 | Test d'ordre des champs de bits compilé et exécuté | Fiabilité | 3 | S | P2 |
 | A4 | Détection des conteneurs STL illisibles à distance | Fiabilité | 3 | S | P2 |
@@ -126,7 +126,18 @@ copie, 361 tests. Trois faiblesses dominent :
 
 ### Axe A : fiabilité et validation sur la vraie cible
 
-#### A1. CI GitHub Actions Linux + Windows/MSVC · P1 · M
+#### A1. CI GitHub Actions Linux + Windows/MSVC · P1 · M · **fait**
+
+**Fait** (6 déc. 2026) : `.github/workflows/ci.yml`. À chaque PR et sur `main` :
+`ruff check .`, puis `pytest` complet sous `ubuntu-latest` (g++) et
+`windows-latest` (cl), avec le vrai castxml (PyPI), Dear ImGui cloné au tag
+testé et les extras `ui`. 357 tests passent des deux côtés ; seuls sautent les
+5 tests de bout en bout de RAVEN, qui se testent dans Vigie. Le premier passage
+a trouvé trois défauts, corrigés : le rechargement à chaud rejouait l'ancien
+code quand deux enregistrements tombaient dans la même seconde avec la même
+taille (`.pyc`) ; `scry verify` n'isolait pas le message des `cl` récents
+(« static assertion failed ») ; deux tests supposaient MSVC sous Linux.
+Pas encore : la démo `autotest/run_demo` et `scry viewer` en CI.
 
 **Problème.** Le chemin Windows fonctionne sous `cl.exe`, mais seulement
 parce que quelqu'un l'a lancé à la main (A2). Aucune régression n'est détectée
@@ -624,12 +635,12 @@ leur API, quand une des pistes B1, B2 ou D1 les touchera.
 
 | Phase | Contenu | Durée indicative |
 |---|---|---|
-| **1. Fiabiliser** | A1, ~~A2~~, ~~F1~~, E1, ~~C1~~ | 1 à 2 semaines |
+| **1. Fiabiliser** | ~~A1~~, ~~A2~~, ~~F1~~, E1, ~~C1~~ | E1 seul reste |
 | **2. Piloter un simulateur** | ~~B1~~, ~~B2~~, ~~B3~~, ~~B5~~, ~~B6~~ | **faite** |
 | **3. Exploiter les séances** | B7, B8, C2, C3, C4, E2, E4 | 4 à 6 semaines |
 | **4. Opportuniste** | A3, A4, A5, B4, B9, C5, C6, D1 à D4, E3, F2 | au fil des besoins |
 
-De la phase 1 il reste **A1**, la CI, et **E1**, le cache de parsing ; la CI est la pièce qui compte :
+De la phase 1 il reste **E1**, le cache de parsing. **A1**, la CI, est faite, et c'était la pièce qui comptait :
 A2 a montré que la cible Windows tient, mais rien ne le vérifiera plus si
 personne ne relance la suite à la main. La **phase 2 est faite** : un script
 embarqué appelle les fonctions du header, lit les conteneurs STL, n'écrit que

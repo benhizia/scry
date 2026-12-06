@@ -5,6 +5,7 @@ l'etape autotest (runner.tick()). C'est exactement l'ordre de l'appli reelle.
 """
 
 import os
+import sys
 import time
 import xml.etree.ElementTree as ET
 from types import SimpleNamespace
@@ -220,9 +221,13 @@ def test_snapshot_et_diff():
 def _ecrire(path, corps):
     """Ecrit un fichier de scenario et pousse son horodatage, pour que le
     changement soit visible quelle que soit la granularite du systeme."""
+    avant = path.stat().st_mtime_ns if path.exists() else 0
     path.write_text(corps, encoding="utf-8")
     stat = path.stat()
-    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    # Toujours plus tard que l'ecriture precedente : sous Windows, l'heure des fichiers
+    # avance par pas de ~15 ms, et deux ecritures proches peuvent porter la meme.
+    apres = max(stat.st_mtime_ns, avant) + 1_000_000_000
+    os.utime(path, ns=(stat.st_atime_ns, apres))
 
 
 SCENARIO = ("from autotest import scenario, cycles\n"
@@ -334,6 +339,27 @@ def test_reload_explicite_sans_veille(tmp_path):
     _ecrire(tmp_path / "test_essai.py", SCENARIO % "9.0")
     assert runner.reload() == 2
     assert not runner.finished
+    while runner.tick():
+        pass
+    assert sut.inputs.rate == 9.0
+
+
+def test_reload_meme_seconde_meme_taille(tmp_path, monkeypatch):
+    """Le cas que le .pyc ne voit pas : meme taille, meme date a la seconde. Le
+    runner compile le source, il rejoue donc le nouveau code. Les .pyc sont forces :
+    un poste avec PYTHONDONTWRITEBYTECODE n'en ecrit pas et ne verrait rien."""
+    monkeypatch.setattr(sys, "dont_write_bytecode", False)
+    sut = _sut()
+    fichier = tmp_path / "test_essai.py"
+    fichier.write_text(SCENARIO % "1.0", encoding="utf-8")
+    avant = fichier.stat()
+    runner = Runner(str(tmp_path), sut=sut, log=lambda *_: None)
+    while runner.tick():
+        pass
+    assert sut.inputs.rate == 1.0
+    fichier.write_text(SCENARIO % "9.0", encoding="utf-8")
+    os.utime(fichier, ns=(avant.st_atime_ns, avant.st_mtime_ns))
+    runner.reload()
     while runner.tick():
         pass
     assert sut.inputs.rate == 9.0
