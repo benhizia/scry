@@ -11,11 +11,19 @@ pytestmark = toolchain.needs_castxml
 HEADER = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "sim_state.h")
 
 
-@pytest.fixture(scope="module")
-def variables():
+def _cfg(directory):
+    """Config du poste (castxml et compilateur vus par toolchain), pas le scry.ini du
+    depot : sous Linux, sans [castxml] compiler, Scry supposerait MSVC."""
     from scry.config import load_config
+    ini = directory / "scry.ini"
+    ini.write_text(toolchain.ini_paths() + toolchain.ini_castxml(), encoding="utf-8")
+    return load_config(str(ini))
+
+
+@pytest.fixture(scope="module")
+def variables(tmp_path_factory):
     from scry.parsing.introspect import Introspector
-    it = Introspector(load_config())
+    it = Introspector(_cfg(tmp_path_factory.mktemp("cfg")))
     it.parse([HEADER])
     return it.variables
 
@@ -50,11 +58,10 @@ def test_glue(variables, tmp_path):
 
 def test_struct_comme_canal(tmp_path):
     """Mode reseau : un canal par struct (message), sans glue de publication."""
-    from scry.config import load_config
     from scry.parsing.introspect import Introspector
     header = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "net",
                           "03_multicast", "shared.hpp")
-    it = Introspector(load_config())
+    it = Introspector(_cfg(tmp_path))
     structs = it.parse([header])
     written = raven.generate(it.variables, [], str(tmp_path), "t", [header],
                              structs=structs, type_names=["TelemetryBroadcast"])
@@ -73,11 +80,10 @@ def test_tableau_de_structures_expanse(tmp_path):
     elements n'existeraient nulle part, et ne seraient donc ni enregistrables,
     ni observables, ni tracables.
     """
-    from scry.config import load_config
     from scry.parsing.introspect import Introspector
     header = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "net",
                           "06_complex_structs", "shared.hpp")
-    it = Introspector(load_config())
+    it = Introspector(_cfg(tmp_path))
     structs = it.parse([header])
     written = raven.generate(it.variables, [], str(tmp_path), "t", [header],
                              structs=structs, type_names=["ComplexCommand"])
@@ -100,7 +106,6 @@ def test_tableau_de_structures_expanse(tmp_path):
 
 def test_champs_de_bits(tmp_path):
     """Un champ de bits devient sa nature, son unite de stockage et une ligne 'bits'."""
-    from scry.config import load_config
     from scry.parsing.introspect import Introspector
     header = tmp_path / "bits.hpp"
     header.write_text(
@@ -115,7 +120,7 @@ def test_champs_de_bits(tmp_path):
         "    uint16_t a : 4;\n"
         "    uint16_t b : 12;\n"
         "};\n")
-    it = Introspector(load_config())
+    it = Introspector(_cfg(tmp_path))
     structs = it.parse([str(header)])
     written = raven.generate(it.variables, [], str(tmp_path), "t", [str(header)],
                              structs=structs, type_names=["Etat"])

@@ -13,6 +13,7 @@ brancher Scry dans un build ou une CI.
     scry viewer --run                compile et lance le visualiseur C++ natif
     scry producer --run              compile et lance le producteur en memoire partagee
     scry watch                       affiche en continu les valeurs publiees
+    scry cache [--clear]             le cache de parsing : ou, combien ; --clear le vide
 
 Selection des headers, cumulables et acceptant les motifs glob :
 
@@ -45,6 +46,29 @@ def _introspector(args, cfg):
     """Introspector configure, avec le filtre de types de la ligne de commande."""
     return Introspector(cfg, include_types=getattr(args, "type", None),
                         exclude_types=getattr(args, "exclude_type", None))
+
+
+def cmd_cache(args, cfg):
+    """Cache de parsing (piste E1) : actif par defaut, un fichier par compilateur et
+    options. Le vider ne casse rien : le prochain parsing relance castxml."""
+    from scry.parsing.introspect import cache_files
+    if cfg.cache_file is None:
+        print("Cache de parsing coupe ([paths] cache = off).")
+        return 0
+    files = cache_files(cfg)
+    print("Cache de parsing : %s" % cfg.cache_file)
+    total = 0
+    for path in files:
+        size = os.path.getsize(path)
+        total += size
+        print("  %s  %.1f Mo" % (os.path.basename(path), size / 1e6))
+    if not files:
+        print("  vide")
+    if args.clear and files:
+        for path in files:
+            os.remove(path)
+        print("Vide : %d fichier(s), %.1f Mo." % (len(files), total / 1e6))
+    return 0
 
 
 def cmd_check(args, cfg):
@@ -376,6 +400,8 @@ def main(argv=None):
 
     sub.add_parser("check", parents=[common],
                    help="verifie la configuration et l'outillage")
+    p_cache = sub.add_parser("cache", parents=[common], help="le cache de parsing")
+    p_cache.add_argument("--clear", action="store_true", help="vide le cache")
     sub.add_parser("dump", parents=[common], help="affiche l'arbre des structures")
     p_gen = sub.add_parser("gen", parents=[common], help="genere le header C++")
     p_gen.add_argument("--pybind", action="store_true",
@@ -447,7 +473,7 @@ def main(argv=None):
     handlers = {"check": cmd_check, "dump": cmd_dump, "gen": cmd_gen,
                 "json": cmd_json, "diff": cmd_diff, "ui": cmd_ui, "verify": cmd_verify,
                 "producer": cmd_producer, "watch": cmd_watch, "raven": cmd_raven,
-                "viewer": cmd_viewer}
+                "viewer": cmd_viewer, "cache": cmd_cache}
     handler = handlers.get(args.cmd)
     if handler is None:
         ap.print_help()

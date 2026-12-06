@@ -64,7 +64,7 @@ copie, 361 tests. Trois faiblesses dominent :
 |---|---|
 | Aucune CI | pas de dossier `.github/` : la validation Windows est manuelle, donc périssable |
 | Réseau éprouvé en boucle locale seulement | désormais l'affaire de Vigie (RAVEN y a déménagé) : relais multicast avec interface et TTL réglables, testé sous Windows et Linux ; une carte physique reste à éprouver |
-| Parsing lent à froid | 9,3 s à froid, 0,49 s avec cache, sur `test_structs_complexe.h` |
+| ~~Parsing lent à froid~~ | cache actif par défaut (E1) : 1,24 s à froid, 0,07 s avec cache sous Windows (cl) |
 | Compilation des bindings lente | ~20 s pour un module pybind11 sur un seul header |
 | ~~STL ignorée par les bindings~~ | `std::vector` et les paires pointeur + compteur sont exposés (B2) ; `std::map` non |
 | ~~Aucune fonction exposée~~ | fonctions libres et méthodes publiques non virtuelles exposées (B1) ; les virtuelles non, faute de classe relais |
@@ -88,7 +88,7 @@ copie, 361 tests. Trois faiblesses dominent :
 
 | ID | Piste | Axe | Valeur | Effort | Priorité |
 |---|---|---|---|---|---|
-| A1 | CI Linux + Windows/MSVC | Fiabilité | 5 | M | P1 |
+| A1 | CI Linux + Windows/MSVC | Fiabilité | 5 | M | P1, fait |
 | A2 | Rejouer `scry verify` et la démo sous MSVC réel | Fiabilité | 5 | S | P1, fait |
 | A3 | Test d'ordre des champs de bits compilé et exécuté | Fiabilité | 3 | S | P2 |
 | A4 | Détection des conteneurs STL illisibles à distance | Fiabilité | 3 | S | P2 |
@@ -113,7 +113,7 @@ copie, 361 tests. Trois faiblesses dominent :
 | D3 | Diff d'ABI : renommages et déplacements | Modèle | 2 | S | P3 |
 | D4 | Schéma JSON versionné du modèle | Modèle | 2 | S | P3 |
 | D5 | Glue pour RAVEN : tables de canaux et d'adresses | Modèle | 4 | M | P2, fait autrement (`scry raven`) |
-| E1 | Cache de parsing par défaut, mesuré et documenté | Adoption | 4 | S | P1 |
+| E1 | Cache de parsing par défaut, mesuré et documenté | Adoption | 4 | S | P1, fait |
 | E2 | Bindings découpés en plusieurs unités de compilation | Adoption | 3 | M | P2 |
 | E3 | Paquet installable : wheel, castxml en dépendance | Adoption | 3 | S | P2 |
 | E4 | Intégration CMake de première classe | Adoption | 4 | M | P2 |
@@ -126,7 +126,18 @@ copie, 361 tests. Trois faiblesses dominent :
 
 ### Axe A : fiabilité et validation sur la vraie cible
 
-#### A1. CI GitHub Actions Linux + Windows/MSVC · P1 · M
+#### A1. CI GitHub Actions Linux + Windows/MSVC · P1 · M · **fait**
+
+**Fait** (6 déc. 2026) : `.github/workflows/ci.yml`. À chaque PR et sur `main` :
+`ruff check .`, puis `pytest` complet sous `ubuntu-latest` (g++) et
+`windows-latest` (cl), avec le vrai castxml (PyPI), Dear ImGui cloné au tag
+testé et les extras `ui`. 357 tests passent des deux côtés ; seuls sautent les
+5 tests de bout en bout de RAVEN, qui se testent dans Vigie. Le premier passage
+a trouvé trois défauts, corrigés : le rechargement à chaud rejouait l'ancien
+code quand deux enregistrements tombaient dans la même seconde avec la même
+taille (`.pyc`) ; `scry verify` n'isolait pas le message des `cl` récents
+(« static assertion failed ») ; deux tests supposaient MSVC sous Linux.
+Pas encore : la démo `autotest/run_demo` et `scry viewer` en CI.
 
 **Problème.** Le chemin Windows fonctionne sous `cl.exe`, mais seulement
 parce que quelqu'un l'a lancé à la main (A2). Aucune régression n'est détectée
@@ -560,7 +571,22 @@ et § 5.
 
 ### Axe E : adoption et intégration
 
-#### E1. Cache de parsing par défaut, mesuré · P1 · S
+#### E1. Cache de parsing par défaut, mesuré · P1 · S · **fait**
+
+**Fait** (6 déc. 2026) :
+- cache actif sans ligne `cache` dans `scry.ini` (`.scry_cache/`), coupé par
+  `cache = off` ;
+- clé qui ajoute la taille et la date de castxml à ce qu'elle avait déjà
+  (compilateur, options, `INCLUDE`, signature de chaque fichier inclus) ;
+- `scry cache [--clear]` ;
+- en `-v`, le fichier de cache, et le temps et l'origine (cache ou castxml) de
+  chaque header ;
+- le message « Loading cache file » de pygccxml n'est plus affiché.
+
+Mesuré sous Windows (cl) sur `test_structs_complexe.h` : 1,24 s à froid, 0,07 s
+avec le cache (2,98 s et 1,73 s pour la commande entière, démarrage de Python
+compris). Limite héritée de pygccxml : une écriture du cache garde seulement
+les headers lus pendant cette commande.
 
 **Constat.** 9,3 s à froid contre 0,49 s avec le cache, sur un header qui tire
 la STL. Le cache existe (`[paths] cache`) mais son gain n'est ni documenté ni
@@ -624,12 +650,12 @@ leur API, quand une des pistes B1, B2 ou D1 les touchera.
 
 | Phase | Contenu | Durée indicative |
 |---|---|---|
-| **1. Fiabiliser** | A1, ~~A2~~, ~~F1~~, E1, ~~C1~~ | 1 à 2 semaines |
+| **1. Fiabiliser** | ~~A1~~, ~~A2~~, ~~F1~~, ~~E1~~, ~~C1~~ | **faite** |
 | **2. Piloter un simulateur** | ~~B1~~, ~~B2~~, ~~B3~~, ~~B5~~, ~~B6~~ | **faite** |
 | **3. Exploiter les séances** | B7, B8, C2, C3, C4, E2, E4 | 4 à 6 semaines |
 | **4. Opportuniste** | A3, A4, A5, B4, B9, C5, C6, D1 à D4, E3, F2 | au fil des besoins |
 
-De la phase 1 il reste **A1**, la CI, et **E1**, le cache de parsing ; la CI est la pièce qui compte :
+La **phase 1 est faite** : la CI (A1), qui était la pièce qui comptait, et le cache de parsing par défaut (E1) :
 A2 a montré que la cible Windows tient, mais rien ne le vérifiera plus si
 personne ne relance la suite à la main. La **phase 2 est faite** : un script
 embarqué appelle les fonctions du header, lit les conteneurs STL, n'écrit que
@@ -656,6 +682,7 @@ dispatch générées depuis la configuration), ou de la phase 3.
 |---|---|---|
 | Parsing à froid | 9,3 s | `test_structs_complexe.h`, castxml 0.4.5, sans cache |
 | Parsing avec cache | 0,49 s | même header, cache pygccxml |
+| Parsing, 6 déc. 2026 | 1,24 s à froid, 0,07 s avec cache | même header, Windows, cl, castxml de Windows, cache par défaut (E1) |
 | Parsing petit header | 0,97 s | `test_structs_simple.h`, sans cache |
 | Code généré | 735 lignes (ImGui), 743 lignes (pybind) | `test_structs_complexe.h` |
 | Compilation d'un module pybind | ~20 s | g++ -O1, un header |

@@ -15,6 +15,7 @@ seul change. On corrige un scenario, on l'enregistre, et il rejoue dans la
 seconde, sans relancer le simulateur, qui garde tout son etat.
 """
 
+import importlib.machinery
 import importlib.util
 import inspect
 import os
@@ -635,9 +636,19 @@ def _from_module(module) -> List[Scenario]:
             if getattr(obj, "__autotest__", None) is not None]
 
 
+class _SourceOnly(importlib.machinery.SourceFileLoader):
+    """Compile toujours le source, jamais le .pyc. Un .pyc se valide par la date du
+    source A LA SECONDE et par sa taille : deux enregistrements dans la meme seconde,
+    de meme taille (« 1.0 » devenu « 9.0 »), feraient rejouer l'ancien code apres un
+    rechargement. Un scenario est petit : le compiler a chaque fois ne coute rien."""
+
+    def get_code(self, fullname):
+        return compile(self.get_data(self.path), self.path, "exec", dont_inherit=True)
+
+
 def _load(path: str):
     name = _MODULE_PREFIX + os.path.splitext(os.path.basename(path))[0]
-    spec = importlib.util.spec_from_file_location(name, path)
+    spec = importlib.util.spec_from_file_location(name, path, loader=_SourceOnly(name, path))
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     spec.loader.exec_module(module)

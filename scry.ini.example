@@ -24,8 +24,9 @@ headers = Data/test_structs_complexe.h
 header =
 
 output = Generated
-; Cache pygccxml : evite de relancer castxml quand le header n'a pas change.
-; Il devient rentable des que les headers tirent la STL.
+; Cache de parsing : evite de relancer castxml quand ni le header, ni ce qu'il
+; inclut, ni les options n'ont change. Actif par defaut a cet endroit, meme sans
+; cette ligne ; « cache = off » le coupe. scry cache --clear le vide.
 cache = .scry_cache/parse_cache.dat
 
 [castxml]
