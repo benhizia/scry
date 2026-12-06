@@ -1,5 +1,7 @@
 # Scry
 
+[![ci](https://github.com/benhizia/scry/actions/workflows/ci.yml/badge.svg)](https://github.com/benhizia/scry/actions/workflows/ci.yml)
+
 Introspection C++ automatique à partir de headers tiers **non modifiables**.
 
 Scry lit un `.h` fourni par un tiers ou issu d'une bibliothèque précompilée,
@@ -171,8 +173,10 @@ Comparaison d'ABI entre deux livraisons d'un header : `scry diff`, voir
 Descripteurs pour Vigie : `scry raven` écrit le `.rvndesc` (canaux, champs,
 champs de bits, énumérations, unités, endianness), que Vigie lit sans headers.
 
-Non fait à ce stade : l'édition des valeurs dans les IHM (C2), et une CI
-(A1) ; la validation Windows reste manuelle. Voir § 9.
+CI (`.github/workflows/ci.yml`) : lint et suite complète sous Linux (g++) et
+Windows (cl), avec le vrai castxml, à chaque PR.
+
+Non fait à ce stade : l'édition des valeurs dans les IHM (C2). Voir § 9.
 
 ---
 
@@ -792,8 +796,8 @@ Le brainstorm complet, avec l'état des lieux mesuré, trente pistes chiffrées
 en valeur, effort et risque, et une feuille de route en quatre phases, est dans
 [docs/AMELIORATIONS.md](docs/AMELIORATIONS.md).
 
-En tête de liste : une CI Linux et Windows/MSVC (A1), et le cache de parsing
-par défaut (E1). Faits : le filtrage des types, les fonctions du header, les
+En tête de liste : le cache de parsing par défaut (E1). Faits : la CI Linux et
+Windows/MSVC (A1), le filtrage des types, les fonctions du header, les
 vues sur les conteneurs STL, le rechargement à chaud, le budget par tick, la
 liste blanche d'écriture, et le nettoyage (F1).
 
