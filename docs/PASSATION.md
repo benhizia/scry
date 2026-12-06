@@ -13,13 +13,11 @@ Vigie est le descripteur `.rvndesc`, écrit par `scry raven` : canaux, champs,
 champs de bits (`bits <début> <largeur>`), énumérations, unités et, depuis le
 6 décembre, endianness (`--endian big`). Vigie ne lit jamais de header.
 
-**Branches en cours.** `main` est en retard sur le travail fait depuis
-octobre :
-- PR 10 (`claude/endianness`) : champs de bits dans le `.rvndesc`, préfixe
-  `RAVEN_RING_PREFIX`, retrait de `raven/`, `scry raven --endian` ;
-- `claude/nettoyage-docs`, bâtie sur la PR 10 : piste F1 (code mort, lint,
-  `ruff check .` sur tout le dépôt), README, AMELIORATIONS et ce document.
-Les fusionner dans cet ordre.
+**Branches.** La PR 10 (`claude/endianness`, fusionnée le 6 déc.) a amené
+dans `main` les champs de bits du `.rvndesc`, le préfixe `RAVEN_RING_PREFIX`,
+le retrait de `raven/` et `scry raven --endian`. `claude/nettoyage-docs` y
+ajoute la piste F1 (code mort, lint, `ruff check .` sur tout le dépôt), le
+README, AMELIORATIONS et ce document.
 
 **Tests.** Toute la suite passe, sauf `test_verify_reel.py::
 test_stl_de_debug_est_detectee`, qui dépend de la chaîne `cl /MDd` de la
