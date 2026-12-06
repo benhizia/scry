@@ -1,0 +1,50 @@
+# CI de Scry (piste A1 de docs/AMELIORATIONS.md) : la suite complète, sous Linux (g++) et
+# sous Windows (cl de Visual Studio, préinstallé sur l'image), avec le vrai castxml.
+#
+# castxml vient de PyPI (paquet « castxml », binaires Linux et Windows) : pas de chemin
+# propre au poste, il est dans le PATH du venv. Dear ImGui est cloné au tag testé, comme
+# « scry viewer --fetch-imgui » ; RAVEN, lui, se teste dans le dépôt Vigie (test_raven_e2e
+# saute ici).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "ruff>=0.1"
+      - run: ruff check .
+
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Dépendances
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]" castxml numpy
+      - name: Dear ImGui (sources C++, tag testé)
+        run: git clone --depth 1 --branch v1.92.9b https://github.com/ocornut/imgui.git third_party/imgui
+      - name: Outillage vu par les tests
+        run: |
+          castxml --version
+          python -c "import sys; sys.path.insert(0, 'tests'); import toolchain as t; print('castxml', t.CASTXML, '| compilateur', t.KIND)"
+      - name: pytest
+        run: python -m pytest -ra
