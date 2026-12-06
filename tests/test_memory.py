@@ -97,13 +97,31 @@ def test_decode_char_array_sans_terminateur():
 
 def test_decode_bitfield_extrait_les_bits():
     # 0b1101 dans le premier octet : largeur 2 a partir du bit 1 -> 0b10 = 2.
-    fld = field("f", 0, 4, bit_width=2, bit_offset=1)
+    fld = field("f", 0, 4, type_name="unsigned int", bit_width=2, bit_offset=1)
     assert memory.decode(src(_struct.pack("<I", 0b1101)), fld) == "2"
 
 
+def test_decode_bitfield_signe_etend_le_signe():
+    # Les memes bits dans un 'int f : 2' : signe en C++ (MSVC, GCC), donc -2.
+    fld = field("f", 0, 4, bit_width=2, bit_offset=1)
+    assert memory.decode(src(_struct.pack("<I", 0b1101)), fld) == "-2"
+
+
 def test_decode_bitfield_au_bit_zero():
-    fld = field("f", 0, 4, bit_width=1, bit_offset=0)
+    fld = field("f", 0, 4, type_name="unsigned int", bit_width=1, bit_offset=0)
     assert memory.decode(src(_struct.pack("<I", 0b1101)), fld) == "1"
+
+
+def test_decode_bitfield_ne_deborde_pas_de_la_struct():
+    # Dernier champ d'une struct de 4 octets : son premier bit est dans l'octet 3. Lire
+    # 4 octets a partir de la depasserait la fin ; on ne lit que l'octet qui le contient.
+    fld = field("f", 3, 4, type_name="unsigned int", bit_width=6, bit_offset=2)
+    assert memory.decode(src(bytes([0, 0, 0, 0b10110100])), fld) == str(0b101101)
+
+
+def test_decode_bitfield_booleen():
+    fld = field("f", 0, 1, type_name="bool", bit_width=1, bit_offset=3)
+    assert memory.decode(src(bytes([0b1000])), fld) == "true"
 
 
 def test_decode_enum_nomme_la_valeur():

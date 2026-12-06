@@ -90,7 +90,7 @@ copie, 361 tests. Trois faiblesses dominent :
 |---|---|---|---|---|---|
 | A1 | CI Linux + Windows/MSVC | Fiabilité | 5 | M | P1, fait |
 | A2 | Rejouer `scry verify` et la démo sous MSVC réel | Fiabilité | 5 | S | P1, fait |
-| A3 | Test d'ordre des champs de bits compilé et exécuté | Fiabilité | 3 | S | P2 |
+| A3 | Test d'ordre des champs de bits compilé et exécuté | Fiabilité | 3 | S | P2, fait |
 | A4 | Détection des conteneurs STL illisibles à distance | Fiabilité | 3 | S | P2 |
 | A5 | Offset des bases virtuelles sur l'objet complet | Fiabilité | 2 | M | P3 |
 | B1 | Fonctions du header exposées en Python | Python embarqué | 5 | M | P1, fait |
@@ -182,7 +182,20 @@ visualiseur DirectX compris. Détail et commandes dans
 **Ce qui reste.** La validation est manuelle, donc périssable : c'est A1 qui la
 rendra durable. Et tout s'est joué en boucle locale, sur une seule machine.
 
-#### A3. Test d'ordre des champs de bits · P2 · S
+#### A3. Test d'ordre des champs de bits · P2 · S · **fait**
+
+**Fait** (6 déc. 2026) : `tests/test_ordre_bits.py`. Un programme compilé donne à chaque
+champ de bits d'un header d'essai une valeur connue (voisins à 0, puis à 1), vide les
+octets, et deux décodages doivent la retrouver : celui de Scry en Python, et celui des
+lignes `bits` du `.rvndesc`, fait comme Vigie. Le header couvre une unité de 32 bits avec un
+champ signé, des types mélangés (MSVC ouvre une unité à chaque changement de type, GCC non),
+une unité de 64 bits, des bits après un membre ordinaire, et une struct `#pragma pack(1)`.
+Il tourne sous cl en local et sous g++ en CI.
+
+Résultat : le `.rvndesc` était juste partout ; le décodage Python avait deux défauts,
+corrigés : il n'étendait pas le signe (`-10` sur 5 bits lu `22`), et il lisait la taille
+entière du type à partir de l'octet du premier bit, donc débordait de la struct pour le
+dernier champ (`None`).
 
 **Problème.** Le décodage suit les offsets de castxml, mais l'ordre
 d'allocation des bits n'est pas normalisé : jamais confronté au compilateur.
@@ -653,7 +666,7 @@ leur API, quand une des pistes B1, B2 ou D1 les touchera.
 | **1. Fiabiliser** | ~~A1~~, ~~A2~~, ~~F1~~, ~~E1~~, ~~C1~~ | **faite** |
 | **2. Piloter un simulateur** | ~~B1~~, ~~B2~~, ~~B3~~, ~~B5~~, ~~B6~~ | **faite** |
 | **3. Exploiter les séances** | B7, B8, C2, C3, C4, E2, E4 | 4 à 6 semaines |
-| **4. Opportuniste** | A3, A4, A5, B4, B9, C5, C6, D1 à D4, E3, F2 | au fil des besoins |
+| **4. Opportuniste** | ~~A3~~, A4, A5, B4, B9, C5, C6, D1 à D4, E3, F2 | au fil des besoins |
 
 La **phase 1 est faite** : la CI (A1), qui était la pièce qui comptait, et le cache de parsing par défaut (E1) :
 A2 a montré que la cible Windows tient, mais rien ne le vérifiera plus si

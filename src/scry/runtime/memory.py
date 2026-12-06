@@ -65,15 +65,23 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
     if source is None or field.size is None or field.is_static:
         return None
 
-    # Champ de bits : on lit l'unite de stockage puis on extrait les bits.
+    # Champ de bits : abs_offset est l'octet de son premier bit, bit_offset le bit dans cet
+    # octet. On lit les seuls octets qui le contiennent (lire la taille du type deborderait
+    # de la struct pour le dernier champ), puis on extrait ses bits, signe etendu pour un
+    # type signe : -3 sur 5 bits se lit -3, pas 29. Verifie contre le compilateur (A3).
     if field.is_bitfield:
-        raw = source.read(field.abs_offset, field.size)
+        shift = field.bit_offset or 0
+        width = field.bit_width
+        raw = source.read(field.abs_offset, (shift + width + 7) // 8)
         if raw is None:
             return None
-        word = int.from_bytes(raw, "little")
-        shift = field.bit_offset or 0
-        mask = (1 << field.bit_width) - 1
-        return str((word >> shift) & mask)
+        value = (int.from_bytes(raw, "little") >> shift) & ((1 << width) - 1)
+        fmt = STRUCT_FORMATS.get(model.canonical_type(field.type_name, field.size))
+        if fmt == "?":
+            return "true" if value else "false"
+        if fmt is not None and fmt.islower() and fmt != "c" and value >> (width - 1):
+            value -= 1 << width
+        return str(value)
 
     if field.kind == model.POINTER:
         raw = source.read(field.abs_offset, field.size)

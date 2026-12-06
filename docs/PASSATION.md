@@ -28,7 +28,7 @@ fait un libellé de `cl` récent que `scry verify` ne reconnaissait pas (corrig�
 1. ~~**A1, la CI**~~ : faite (`claude/ci`), Linux et Windows, 357 tests ;
 2. ~~**E1, le cache de parsing**~~ : actif par défaut, `scry cache --clear` ;
 3. pour Vigie : les **routes du dispatch** générées depuis la configuration
-   (kit X3 de Vigie) et un **test d'ordre des champs de bits** compilé (A3) ;
+   (kit X3 de Vigie) ; le test d'ordre des champs de bits (A3) est fait ;
 4. **C2**, l'édition des valeurs dans les IHM, puis la phase 3.
 
 ## 1. Où on en est (30 septembre 2026)
