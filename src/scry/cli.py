@@ -191,8 +191,9 @@ def cmd_raven(args, cfg):
     name = args.name or cfg.get("raven", "name", "") or "raven"
     headers = [os.path.abspath(h).replace(os.sep, "/")
                for h in introspector.report.parsed]
+    endian = args.endian or cfg.get("raven", "endian", "") or "little"
     for written in raven.generate(introspector.variables, names, out_dir, name, headers,
-                                  structs=structs, type_names=types):
+                                  structs=structs, type_names=types, endian=endian):
         print("Ecrit : %s" % written)
     _print_report(introspector, args.verbose)
     return 1 if introspector.report.conflicts else 0
@@ -404,6 +405,10 @@ def main(argv=None):
                          help="structure publiee comme canal (mode reseau : un message = "
                               "une struct), cumulable (defaut : [raven] structs)")
     p_raven.add_argument("--name", help="nom du descripteur (defaut : [raven] name)")
+    p_raven.add_argument("--endian", choices=("little", "big"),
+                         help="ordre des octets des nombres dans le flux (defaut : [raven] endian, "
+                              "sinon little : PC x86 ou ARM) ; big pour un emetteur gros-boutiste "
+                              "ou un protocole en ordre reseau")
     p_raven.add_argument("-o", "--out", help="dossier de sortie (defaut : [paths] output)")
     p_prod = sub.add_parser("producer", parents=[common],
                             help="compile le producteur de demonstration en memoire partagee")

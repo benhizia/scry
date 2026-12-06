@@ -132,3 +132,14 @@ def test_champs_de_bits(tmp_path):
     assert after("rest") == ("field 4 -1 uint 4 4 1 -1 - rest", "bits 9 23")
     assert after("a") == ("field 5 -1 uint 8 2 1 -1 - a", "bits 0 4")
     assert after("b") == ("field 6 -1 uint 8 2 1 -1 - b", "bits 4 12")
+
+def test_endianness(variables):
+    canaux = raven.select_channels(variables, ["g_flight"])
+    little, _, _, s_little = raven.build(canaux)
+    big, _, _, s_big = raven.build(canaux, "big")
+    assert "endian" not in little                       # defaut : rien d'ecrit (PC)
+    assert big.splitlines()[2] == "endian big"          # avant frame_size
+    assert big.replace("endian big\n", "").split("\n", 2)[2] == little.split("\n", 2)[2]
+    assert s_big != s_little                            # l'empreinte change avec l'ordre
+    with pytest.raises(ValueError):
+        raven.build(canaux, "milieu")

@@ -15,6 +15,7 @@ par des espaces, le dernier champ texte pouvant en contenir :
 
     rvndesc 1
     schema 0x<fnv1a64 du reste>
+    endian big                       (facultatif : nombres gros-boutistes ; sans elle, little)
     frame_size <octets>
     enum <id> <nombre> <nom>
     item <valeur> <nom>
@@ -204,8 +205,20 @@ def select_types(structs: List[model.Struct], names: List[str]) -> List[model.Va
     return out
 
 
-def build(channels: List[model.Variable]) -> Tuple[str, List[Tuple[model.Variable, int]], int, int]:
-    """Texte du descripteur, offsets des canaux dans la trame, taille, schema."""
+ENDIANS = ("little", "big")
+
+
+def build(channels: List[model.Variable],
+          endian: str = "little") -> Tuple[str, List[Tuple[model.Variable, int]], int, int]:
+    """Texte du descripteur, offsets des canaux dans la trame, taille, schema.
+
+    endian : l'ordre des octets des nombres DANS LE FLUX, que le header ne dit pas.
+    'little' (defaut) : l'ordre des PC (x86, ARM), rien n'est ecrit. 'big' : un
+    emetteur gros-boutiste (PowerPC, SPARC, ancien Motorola) ou un protocole en
+    ordre reseau (htonl) ; la ligne 'endian big' le dit au lecteur.
+    """
+    if endian not in ENDIANS:
+        raise ValueError("endian : little ou big attendu, recu %r" % endian)
     b = _Builder()
     body = []  # type: List[str]
     placed = []
@@ -225,7 +238,7 @@ def build(channels: List[model.Variable]) -> Tuple[str, List[Tuple[model.Variabl
         offset += var.field.size
     frame_size = (offset + FRAME_ALIGN - 1) // FRAME_ALIGN * FRAME_ALIGN
 
-    head = ["frame_size %d" % frame_size]
+    head = (["endian big"] if endian == "big" else []) + ["frame_size %d" % frame_size]
     for _key, (eid, cases) in sorted(b.enums.items(), key=lambda kv: kv[1][0]):
         head.append("enum %d %d %s" % (eid, len(cases), _key.lstrip(":")))
         head.extend("item %d %s" % (v, n) for v, n in cases)
@@ -295,7 +308,8 @@ def _leaves(fld: model.Field):
 def generate(variables: List[model.Variable], names: List[str], out_dir: str,
              desc_name: str, include_headers: List[str],
              structs: Optional[List[model.Struct]] = None,
-             type_names: Optional[List[str]] = None) -> List[str]:
+             type_names: Optional[List[str]] = None,
+             endian: str = "little") -> List[str]:
     """Ecrit le .rvndesc, et la glue du simulateur s'il y a des variables.
 
     Sans type_names, les canaux sont les variables globales (toutes si 'names'
@@ -310,7 +324,7 @@ def generate(variables: List[model.Variable], names: List[str], out_dir: str,
     channels = globals_ + typed
     if not channels:
         raise ValueError("aucune variable globale ni aucun type a publier")
-    text, placed, frame_size, schema = build(channels)
+    text, placed, frame_size, schema = build(channels, endian)
     placed = [(v, off) for v, off in placed if v not in typed]
     os.makedirs(out_dir, exist_ok=True)
     desc_path = os.path.join(out_dir, desc_name + ".rvndesc")
