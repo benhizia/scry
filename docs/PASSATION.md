@@ -26,6 +26,12 @@ autorise, et se corrige sans relancer le simulateur.
 
 ### 1.2 RAVEN (acquisition, enregistrement, visualisation, C++)
 
+> **Déménagé** (30 nov. 2026) : RAVEN vit maintenant dans le dépôt Vigie
+> (`apps/raven`, `libs/flow`), où il est devenu le noyau `vigie-core`. Le
+> dossier `raven/` a été retiré de ce dépôt ; les headers de corpus des tests
+> du générateur sont dans `tests/fixtures/raven`. Le tableau ci-dessous et les
+> documents `RAVEN_*.md` sont l'historique de la conception, tel qu'il était ici.
+
 | Brique | État | Où |
 |---|---|---|
 | Logiciel minimal : `raven` (enregistreur sans IHM), `raven-view` (ImGui paresseux), `raven-cat`, `demo_sim` | fait | `raven/`, voir `raven/README.md` |

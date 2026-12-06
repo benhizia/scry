@@ -15,11 +15,13 @@ par des espaces, le dernier champ texte pouvant en contenir :
 
     rvndesc 1
     schema 0x<fnv1a64 du reste>
+    endian big                       (facultatif : nombres gros-boutistes ; sans elle, little)
     frame_size <octets>
     enum <id> <nombre> <nom>
     item <valeur> <nom>
     channel <id> <offset_trame> <taille> <nb_champs> <nom>
     field <idx> <parent> <nature> <offset> <taille_elem> <nombre> <enum> <unite> <chemin>
+    bits <decalage> <largeur>        (apres un champ de bits : sa place dans son unite)
     end
 
 Les champs d'un canal suivent sa ligne 'channel', en ordre prefixe : un parent
@@ -39,9 +41,11 @@ _UNIT_RE = re.compile(r"^\s*\[([^\]]+)\]")
 
 
 def _kind(fld: model.Field, type_name: str) -> str:
-    """Nature RAVEN d'une feuille : bool, int, uint, float, enum, pointer, other."""
-    if fld.is_bitfield:
-        return "other"                      # hors perimetre du logiciel minimal
+    """Nature RAVEN d'une feuille : bool, int, uint, float, enum, pointer, other.
+
+    Un champ de bits prend la nature de son type declare (uint32_t mode : 3 est un
+    uint) ; sa ligne 'bits' dit ou il se trouve dans son unite de stockage.
+    """
     if fld.kind == model.ENUM:
         return "enum"
     if fld.kind == model.POINTER:
@@ -54,6 +58,31 @@ def _kind(fld: model.Field, type_name: str) -> str:
     if "unsigned" in t or t.startswith("uint") or t in ("size_t", "char16_t", "char32_t"):
         return "uint"
     return "int"
+
+
+def _bit_unit(off: int, fld: model.Field) -> Optional[Tuple[int, int, int]]:
+    """(offset, taille, bit) de l'unite de stockage d'un champ de bits.
+
+    Le modele donne l'octet du premier bit (off) et le bit dans cet octet. Les
+    compilateurs (MSVC, GCC, Clang, hors 'packed') rangent un champ de bits dans
+    une unite de la taille de son type, alignee sur cette taille : on retrouve
+    cette unite, et la position du champ en bits depuis son poids faible. Un champ
+    qui deborderait de l'unite alignee (struct 'packed') est decrit sur le plus
+    petit nombre d'octets (1, 2, 4 ou 8) qui le contient. None : plus de 64 bits.
+    """
+    size = fld.size or 4
+    total = off * 8 + (fld.bit_offset or 0)
+    width = fld.bit_width or 0
+    if size in (1, 2, 4, 8):
+        start = (total // (size * 8)) * size
+        bit = total - start * 8
+        if bit + width <= size * 8:
+            return start, size, bit
+    start, bit = total // 8, total % 8
+    for n in (1, 2, 4, 8):
+        if bit + width <= n * 8:
+            return start, n, bit
+    return None
 
 
 def _unit(fld: model.Field) -> str:
@@ -74,9 +103,11 @@ class _Builder(object):
 
     def fields(self, root: model.Field) -> List[str]:
         out = []  # type: List[str]
+        next_idx = [0]  # indice du prochain champ : une ligne 'bits' n'en est pas un
 
         def emit(fld, parent, path, base):
-            idx = len(out)
+            idx = next_idx[0]
+            next_idx[0] += 1
             off = fld.abs_offset - base
             if fld.children:
                 kind = "struct"
@@ -111,6 +142,17 @@ class _Builder(object):
                 count, esize = 1, fld.size or 0
                 kind = _kind(fld, fld.type_name)
             enum = self.enum_id(fld) if kind == "enum" else -1
+            if fld.is_bitfield:
+                unit = _bit_unit(off, fld)
+                if unit is None or kind not in ("bool", "int", "uint", "enum"):
+                    out.append("field %d %d other %d %d 1 -1 - %s"
+                               % (idx, parent, off, max(1, (fld.bit_width + 7) // 8), path))
+                    return
+                uoff, usize, ubit = unit
+                out.append("field %d %d %s %d %d 1 %d %s %s"
+                           % (idx, parent, kind, uoff, usize, enum, _unit(fld), path))
+                out.append("bits %d %d" % (ubit, fld.bit_width))
+                return
             out.append("field %d %d %s %d %d %d %d %s %s"
                        % (idx, parent, kind, off, esize, count, enum, _unit(fld), path))
 
@@ -163,8 +205,20 @@ def select_types(structs: List[model.Struct], names: List[str]) -> List[model.Va
     return out
 
 
-def build(channels: List[model.Variable]) -> Tuple[str, List[Tuple[model.Variable, int]], int, int]:
-    """Texte du descripteur, offsets des canaux dans la trame, taille, schema."""
+ENDIANS = ("little", "big")
+
+
+def build(channels: List[model.Variable],
+          endian: str = "little") -> Tuple[str, List[Tuple[model.Variable, int]], int, int]:
+    """Texte du descripteur, offsets des canaux dans la trame, taille, schema.
+
+    endian : l'ordre des octets des nombres DANS LE FLUX, que le header ne dit pas.
+    'little' (defaut) : l'ordre des PC (x86, ARM), rien n'est ecrit. 'big' : un
+    emetteur gros-boutiste (PowerPC, SPARC, ancien Motorola) ou un protocole en
+    ordre reseau (htonl) ; la ligne 'endian big' le dit au lecteur.
+    """
+    if endian not in ENDIANS:
+        raise ValueError("endian : little ou big attendu, recu %r" % endian)
     b = _Builder()
     body = []  # type: List[str]
     placed = []
@@ -178,13 +232,13 @@ def build(channels: List[model.Variable]) -> Tuple[str, List[Tuple[model.Variabl
                 _kind(var.field, var.field.type_name), var.field.size,
                 b.enum_id(var.field) if var.field.kind == model.ENUM else -1,
                 _unit(var.field), var.name)]
-        body.append("channel %d %d %d %d %s" % (cid, offset, var.field.size, len(fields), var.name))
+        body.append("channel %d %d %d %d %s" % (cid, offset, var.field.size, sum(1 for l in fields if l.startswith("field ")), var.name))
         body.extend(fields)
         placed.append((var, offset))
         offset += var.field.size
     frame_size = (offset + FRAME_ALIGN - 1) // FRAME_ALIGN * FRAME_ALIGN
 
-    head = ["frame_size %d" % frame_size]
+    head = (["endian big"] if endian == "big" else []) + ["frame_size %d" % frame_size]
     for _key, (eid, cases) in sorted(b.enums.items(), key=lambda kv: kv[1][0]):
         head.append("enum %d %d %s" % (eid, len(cases), _key.lstrip(":")))
         head.extend("item %d %s" % (v, n) for v, n in cases)
@@ -254,7 +308,8 @@ def _leaves(fld: model.Field):
 def generate(variables: List[model.Variable], names: List[str], out_dir: str,
              desc_name: str, include_headers: List[str],
              structs: Optional[List[model.Struct]] = None,
-             type_names: Optional[List[str]] = None) -> List[str]:
+             type_names: Optional[List[str]] = None,
+             endian: str = "little") -> List[str]:
     """Ecrit le .rvndesc, et la glue du simulateur s'il y a des variables.
 
     Sans type_names, les canaux sont les variables globales (toutes si 'names'
@@ -269,7 +324,7 @@ def generate(variables: List[model.Variable], names: List[str], out_dir: str,
     channels = globals_ + typed
     if not channels:
         raise ValueError("aucune variable globale ni aucun type a publier")
-    text, placed, frame_size, schema = build(channels)
+    text, placed, frame_size, schema = build(channels, endian)
     placed = [(v, off) for v, off in placed if v not in typed]
     os.makedirs(out_dir, exist_ok=True)
     desc_path = os.path.join(out_dir, desc_name + ".rvndesc")
