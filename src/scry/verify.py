@@ -34,7 +34,9 @@ DEFAULT_GNU_PROFILES = [("release", "-O2"), ("debug", "-D_GLIBCXX_DEBUG")]
 DEFAULT_CXX = {"gcc": "g++", "clang": "clang++"}
 
 _ERROR = re.compile(r"error (C\d+)\s*:\s*(.*)")
-_ASSERT = re.compile(r"static_assert failed:\s*'(.*)'")
+# cl ecrit « static_assert failed: '...' » ou « static assertion failed: '...' » selon sa
+# version (le second sur ce poste et sur l'image windows-latest de GitHub) : les deux.
+_ASSERT = re.compile(r"static(?:_assert| assertion) failed:\s*'(.*)'")
 # g++ et clang++ : 'fichier:12:1: error: ...'. Le message des static_assert de
 # Scry commence toujours par 'Scry : ', ce qui evite de dependre du libelle
 # exact, qui change d'une version de compilateur a l'autre.

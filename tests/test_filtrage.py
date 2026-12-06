@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+import toolchain
 from scry import cli, model
 from scry.config import load_config
 from scry.parsing.introspect import Introspector
@@ -159,8 +160,8 @@ HEADER = ("#pragma once\nnamespace sim {\n"
 def test_dump_filtre_par_la_ligne_de_commande(tmp_path, capsys, options, attendus):
     (tmp_path / "demo.h").write_text(HEADER, encoding="utf-8")
     ini = tmp_path / "scry.ini"
-    ini.write_text("[paths]\nheaders = demo.h\ncache =\n"
-                   "[castxml]\nextra_cflags = -Wno-pragma-once-outside-header\n",
+    # Compilateur du poste : sans [castxml] compiler, Scry supposerait MSVC.
+    ini.write_text("[paths]\nheaders = demo.h\ncache =\n" + toolchain.ini_castxml(),
                    encoding="utf-8")
     assert cli.main(["dump", "-c", str(ini)] + options) == 0
     sortie = capsys.readouterr().out

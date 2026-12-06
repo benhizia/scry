@@ -34,11 +34,15 @@ def test_extract_errors_isole_le_message_des_static_assert():
         "scry_verify.cpp",
         "X:\\G\\abi.h(12): error C2338: static_assert failed: "
         "'Scry : sizeof(A) differe de castxml (8).'",
+        # Libelle d'autres versions de cl.
+        "X:\\G\\abi.h(14): error C2338: static assertion failed: "
+        "'Scry : offsetof(A, b) differe de castxml (4).'",
         "X:\\G\\abi.h(3): fatal error C1083: fichier introuvable",
         "X:\\G\\abi.h(12): note: l'expression a pour valeur false",
     ])
     assert verify.extract_errors(output) == [
         "Scry : sizeof(A) differe de castxml (8).",
+        "Scry : offsetof(A, b) differe de castxml (4).",
         "C1083 fichier introuvable",
     ]
 
