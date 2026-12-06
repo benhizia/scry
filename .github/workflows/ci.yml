@@ -39,7 +39,7 @@ jobs:
       - name: Dépendances
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]" castxml numpy
+          pip install -e ".[dev,ui]" castxml
       - name: Dear ImGui (sources C++, tag testé)
         run: git clone --depth 1 --branch v1.92.9b https://github.com/ocornut/imgui.git third_party/imgui
       - name: Outillage vu par les tests
