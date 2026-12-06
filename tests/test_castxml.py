@@ -1,5 +1,6 @@
 """Localisation de castxml et origine affichee par 'scry check'."""
 
+import os
 from pathlib import Path
 
 import pytest
@@ -74,6 +75,10 @@ def test_vcvars_charge_une_seule_fois(tmp_path, monkeypatch):
 
     monkeypatch.setattr(msvc_env.subprocess, "check_output", faux_set)
     monkeypatch.setattr(msvc_env, "_VCVARS_APPLIED", {})
+    # apply_vcvars ecrit dans os.environ : sans ceci, le faux INCLUDE restait apres le
+    # test, et un vcvars reel deja memorise ne le corrigeait plus ('array' introuvable).
+    for var in ("INCLUDE", "LIB"):
+        monkeypatch.setenv(var, os.environ.get(var, ""))
     premier = msvc_env.apply_vcvars(tmp_path)
     second = msvc_env.apply_vcvars(tmp_path)
     assert len(appels) == 1

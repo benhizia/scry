@@ -60,7 +60,9 @@ PIEGES PYGCCXML, chacun rencontre pour de vrai
 import fnmatch
 import glob
 import hashlib
+import logging
 import os
+import time
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from pygccxml import declarations, parser, utils
@@ -77,6 +79,43 @@ castxml_bases.install()
 
 
 CACHE_FORMAT = "bases-1"
+
+
+def _file_stamp(path: str) -> str:
+    """Taille et date d'un fichier, "" s'il n'existe pas : assez pour voir changer
+    un executable, sans le relire a chaque parsing."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return ""
+    return "%s:%d:%d" % (path, st.st_size, st.st_mtime_ns)
+
+
+class _CountingCache(parser.file_cache_t):
+    """Cache pygccxml qui compte ses mises a jour : une mise a jour, c'est castxml qui
+    a tourne. Sert aux temps affiches en -v (piste E1)."""
+
+    def __init__(self, path: str):
+        # « Loading cache file » a chaque commande, maintenant que le cache est actif
+        # par defaut : du bruit. Le fichier et l'origine de chaque header sont en -v.
+        utils.loggers.declarations_cache.setLevel(logging.WARNING)
+        super().__init__(path)
+        self.scry_path = path
+        self.updates = 0
+
+    def update(self, source_file, configuration, declarations, included_files):
+        self.updates += 1
+        return super().update(source_file, configuration, declarations, included_files)
+
+
+def cache_files(cfg: Config) -> List[str]:
+    """Les fichiers du cache de parsing de cette configuration, une variante par
+    compilateur et options (« parse_cache.<cle>.dat »). [] si le cache est coupe."""
+    cache_file = cfg.cache_file
+    if not cache_file:
+        return []
+    base, ext = os.path.splitext(str(cache_file))
+    return sorted(glob.glob(glob.escape(base) + ".*" + ext))
 
 
 class IntrospectionError(RuntimeError):
@@ -127,6 +166,9 @@ class ParseReport(object):
         # Fonctions vues mais non retenues : (signature, raison). Sans cette
         # trace, une fonction absente du module resterait inexplicable.
         self.skipped_functions = []   # type: List[Tuple[str, str]]
+        # Piste E1 : (header, secondes, "cache" ou "castxml"), et le fichier de cache.
+        self.timings = []       # type: List[Tuple[str, float, str]]
+        self.cache_path = None  # type: Optional[str]
 
     @property
     def ok(self) -> bool:
@@ -150,6 +192,9 @@ class ParseReport(object):
                 out.append("[filtre] %d type(s) ecarte(s) : %s" % (len(self.filtered), noms))
             for signature, raison in self.skipped_functions:
                 out.append("[fonction] %s : %s" % (signature, raison))
+            out.append("[cache] %s" % (self.cache_path or "coupe ([paths] cache = off)"))
+            for path, seconds, origin in self.timings:
+                out.append("[temps] %s : %.2f s (%s)" % (os.path.basename(path), seconds, origin))
         return out
 
 
@@ -300,9 +345,15 @@ class Introspector(object):
         merged = {}          # nom qualifie -> Struct
         order = []           # noms, pour un ordre de sortie stable
 
+        self.report.cache_path = getattr(cache, "scry_path", None)
         for full in files:
+            start = time.perf_counter()
+            updates = cache.updates if cache is not None else 0
             try:
                 structs = self.parse_one(full, cache)
+                # Une mise a jour du cache : castxml a tourne ; sinon, le cache a servi.
+                origin = "cache" if cache is not None and cache.updates == updates else "castxml"
+                self.report.timings.append((full, time.perf_counter() - start, origin))
             except Exception as exc:
                 if self.stop_on_error:
                     raise
@@ -566,17 +617,20 @@ class Introspector(object):
             return None
         # CACHE_FORMAT invalide les caches ecrits avant que les declarations
         # ne portent l'offset de leurs bases.
+        # castxml lui-meme : pygccxml ne signe que son chemin, et une autre version au
+        # meme endroit (pip install -U castxml) peut lire autrement le meme header.
         key = "|".join((
             CACHE_FORMAT,
             str(getattr(self.xml_config(), "compiler_path", "") or ""),
             os.environ.get("INCLUDE", ""),
+            _file_stamp(getattr(self.xml_config(), "xml_generator_path", "") or ""),
         ))
         base, ext = os.path.splitext(str(cache_file))
         path = "%s.%s%s" % (base, hashlib.sha1(key.encode("utf-8")).hexdigest()[:10], ext)
         directory = os.path.dirname(path)
         if directory:
             os.makedirs(directory, exist_ok=True)
-        return parser.file_cache_t(path)
+        return _CountingCache(path)
 
     def _read_declarations(self, full: str, cache=None):
         """Lit un header sans passer par project_reader_t.

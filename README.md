@@ -104,6 +104,7 @@ scry producer --run      compile et lance le producteur de démo en mémoire par
 scry watch               affiche en continu les valeurs publiées dans un canal
 scry gen --pybind        ajoute les bindings pybind11 : types, variables, fonctions, module embarqué
 scry raven               écrit le descripteur .rvndesc d'un canal pour Vigie (--endian big au besoin)
+scry cache [--clear]     où est le cache de parsing, ce qu'il pèse ; --clear le vide
 ```
 
 Options communes : `-H / --header` cible un autre header, `-c / --config` un
@@ -327,6 +328,15 @@ Sections : `[paths]` pour castxml, header, sortie et cache ; `[castxml]` pour
 compilateur, toolset, host, architecture, standard, includes et macros ;
 `[introspection]` pour profondeur, suivi des pointeurs, membres non publics et
 statiques ; `[codegen]` pour le namespace C++ et les assertions ABI.
+
+**Cache de parsing**, actif par défaut : `.scry_cache/` à côté du `scry.ini`
+(ou dans le dossier courant sans `scry.ini`). Il évite de relancer castxml
+quand rien n'a changé : ni le header, ni aucun fichier qu'il inclut, ni
+compilateur, options, `INCLUDE` ou castxml. Un fichier par jeu d'options.
+`cache = off` le coupe, un chemin le déplace ; `scry cache` dit où il est et
+ce qu'il pèse, `scry cache --clear` le vide ; `-v` donne le temps et
+l'origine (cache ou castxml) de chaque header. Mesuré sur
+`test_structs_complexe.h` (STL, cl) : 1,24 s à froid, 0,07 s avec le cache.
 
 ### Environnement Windows
 
@@ -796,8 +806,8 @@ Le brainstorm complet, avec l'état des lieux mesuré, trente pistes chiffrées
 en valeur, effort et risque, et une feuille de route en quatre phases, est dans
 [docs/AMELIORATIONS.md](docs/AMELIORATIONS.md).
 
-En tête de liste : le cache de parsing par défaut (E1). Faits : la CI Linux et
-Windows/MSVC (A1), le filtrage des types, les fonctions du header, les
+Faits en tête de liste : la CI Linux et Windows/MSVC (A1), le cache de
+parsing par défaut (E1), le filtrage des types, les fonctions du header, les
 vues sur les conteneurs STL, le rechargement à chaud, le budget par tick, la
 liste blanche d'écriture, et le nettoyage (F1).
 

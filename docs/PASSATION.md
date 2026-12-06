@@ -26,7 +26,7 @@ fait un libellé de `cl` récent que `scry verify` ne reconnaissait pas (corrig�
 **Ce qui reste, dans l'ordre proposé** (détail dans
 [AMELIORATIONS.md](AMELIORATIONS.md)) :
 1. ~~**A1, la CI**~~ : faite (`claude/ci`), Linux et Windows, 357 tests ;
-2. **E1, le cache de parsing** par défaut : 9,3 s à froid, 0,49 s avec cache ;
+2. ~~**E1, le cache de parsing**~~ : actif par défaut, `scry cache --clear` ;
 3. pour Vigie : les **routes du dispatch** générées depuis la configuration
    (kit X3 de Vigie) et un **test d'ordre des champs de bits** compilé (A3) ;
 4. **C2**, l'édition des valeurs dans les IHM, puis la phase 3.

@@ -12,11 +12,11 @@ HEADER = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "sim_state
 
 
 def _cfg(directory):
-    """Config du poste (compilateur vu par toolchain), pas le scry.ini du depot : sous
-    Linux, sans [castxml] compiler, Scry supposerait MSVC."""
+    """Config du poste (castxml et compilateur vus par toolchain), pas le scry.ini du
+    depot : sous Linux, sans [castxml] compiler, Scry supposerait MSVC."""
     from scry.config import load_config
     ini = directory / "scry.ini"
-    ini.write_text("[paths]\ncache =\n" + toolchain.ini_castxml(), encoding="utf-8")
+    ini.write_text(toolchain.ini_paths() + toolchain.ini_castxml(), encoding="utf-8")
     return load_config(str(ini))
 
 

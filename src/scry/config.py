@@ -33,6 +33,9 @@ from typing import List, Optional
 
 CONFIG_NAME = "scry.ini"
 ENV_CONFIG = "SCRY_CONFIG"
+# Cache de parsing par defaut, relatif a la racine de la config ; valeurs qui le coupent.
+DEFAULT_CACHE = ".scry_cache/parse_cache.dat"
+CACHE_OFF = ("", "off", "non", "no", "none", "0", "false")
 
 
 def _package_dir() -> Path:
@@ -137,6 +140,16 @@ class Config(object):
 
     @property
     def cache_file(self) -> Optional[Path]:
+        """Cache de parsing (piste E1) : actif par defaut, dans .scry_cache/ a cote du
+        scry.ini (ou du dossier courant sans scry.ini). « cache = off », ou vide,
+        le coupe ; un chemin le deplace."""
+        declared = (self._cp.has_option("paths", "cache")
+                    or os.environ.get("SCRY_PATHS_CACHE") is not None)
+        if not declared:
+            return self.root / DEFAULT_CACHE
+        raw = self.get("paths", "cache", "")
+        if raw.lower() in CACHE_OFF:
+            return None
         return self.get_path("paths", "cache")
 
     @property
