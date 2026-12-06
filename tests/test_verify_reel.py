@@ -7,7 +7,6 @@ conteneurs : un modele calcule sans elle ne tient pas dans ce profil.
 
 from pathlib import Path
 
-import pytest
 
 import toolchain
 from scry import verify

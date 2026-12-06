@@ -30,7 +30,7 @@ precede toujours ses enfants. L'offset est relatif au debut du canal.
 
 import os
 import re
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
 from scry import model
 
@@ -232,7 +232,8 @@ def build(channels: List[model.Variable],
                 _kind(var.field, var.field.type_name), var.field.size,
                 b.enum_id(var.field) if var.field.kind == model.ENUM else -1,
                 _unit(var.field), var.name)]
-        body.append("channel %d %d %d %d %s" % (cid, offset, var.field.size, sum(1 for l in fields if l.startswith("field ")), var.name))
+        n_fields = sum(1 for line in fields if line.startswith("field "))
+        body.append("channel %d %d %d %d %s" % (cid, offset, var.field.size, n_fields, var.name))
         body.extend(fields)
         placed.append((var, offset))
         offset += var.field.size

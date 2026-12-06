@@ -15,7 +15,7 @@ connaît le code : **S** ≤ 2 j, **M** 3 à 5 j, **L** 1 à 3 semaines.
 
 Scry fait aujourd'hui ce qu'il promet, sous Linux comme sous Windows : modèle
 fidèle au compilateur, vérification d'ABI, lecture live, Python embarqué sans
-copie, 357 tests. Trois faiblesses dominent :
+copie, 361 tests. Trois faiblesses dominent :
 
 1. **Rien n'est validé automatiquement sur la vraie cible.** MSVC et le
    visualiseur DirectX ont depuis été rejoués à la main, sous `cl` et sous
@@ -63,13 +63,13 @@ copie, 357 tests. Trois faiblesses dominent :
 | Constat | Mesure ou source |
 |---|---|
 | Aucune CI | pas de dossier `.github/` : la validation Windows est manuelle, donc périssable |
-| Réseau éprouvé en boucle locale seulement | le multicast de RAVEN est passé par `127.0.0.1`, jamais par une carte physique : `IP_MULTICAST_IF` et le TTL restent à éprouver |
+| Réseau éprouvé en boucle locale seulement | désormais l'affaire de Vigie (RAVEN y a déménagé) : relais multicast avec interface et TTL réglables, testé sous Windows et Linux ; une carte physique reste à éprouver |
 | Parsing lent à froid | 9,3 s à froid, 0,49 s avec cache, sur `test_structs_complexe.h` |
 | Compilation des bindings lente | ~20 s pour un module pybind11 sur un seul header |
 | ~~STL ignorée par les bindings~~ | `std::vector` et les paires pointeur + compteur sont exposés (B2) ; `std::map` non |
 | ~~Aucune fonction exposée~~ | fonctions libres et méthodes publiques non virtuelles exposées (B1) ; les virtuelles non, faute de classe relais |
-| Code mort | `SharedMemorySource` (`runtime/memory.py`) remplacé par `runtime/shm.py` |
-| Lint résiduel | 11 constats `ruff` (`E,F,W`), tous anciens : `E741` (`O`) dans `codegen/pybind.py`, un import inutile, trois lignes trop longues |
+| ~~Code mort~~ | `SharedMemorySource` retiré (F1, 6 déc. 2026) : `runtime/shm.py` le remplace |
+| ~~Lint résiduel~~ | `ruff check .` propre sur `src/`, `tests/` et `autotest/` (F1) |
 | Gros modules | `parsing/introspect.py` 1114 lignes, `codegen/pybind.py` 1384 lignes : B1 et B2 les ont encore alourdis |
 
 ---
@@ -109,15 +109,15 @@ copie, 357 tests. Trois faiblesses dominent :
 | C5 | Transport réseau (UDP) en plus de la mémoire partagée | Observation | 3 | M | P3 |
 | C6 | Conseiller de layout : padding récupérable | Observation | 2 | S | P3 |
 | D1 | Instanciations de templates déclarées dans la config | Modèle | 4 | S | P2 |
-| D2 | Cibles 32 bits et big-endian | Modèle | 2 | M | P3 |
+| D2 | Cibles 32 bits et big-endian | Modèle | 2 | M | P3, en partie (`.rvndesc`) |
 | D3 | Diff d'ABI : renommages et déplacements | Modèle | 2 | S | P3 |
 | D4 | Schéma JSON versionné du modèle | Modèle | 2 | S | P3 |
-| D5 | Glue pour RAVEN : tables de canaux et d'adresses | Modèle | 4 | M | P2 |
+| D5 | Glue pour RAVEN : tables de canaux et d'adresses | Modèle | 4 | M | P2, fait autrement (`scry raven`) |
 | E1 | Cache de parsing par défaut, mesuré et documenté | Adoption | 4 | S | P1 |
 | E2 | Bindings découpés en plusieurs unités de compilation | Adoption | 3 | M | P2 |
 | E3 | Paquet installable : wheel, castxml en dépendance | Adoption | 3 | S | P2 |
 | E4 | Intégration CMake de première classe | Adoption | 4 | M | P2 |
-| F1 | Nettoyage : code mort, lint, README | Dette | 2 | S | P1 |
+| F1 | Nettoyage : code mort, lint, README | Dette | 2 | S | P1, fait |
 | F2 | Découpage de `introspect.py` et `pybind.py` | Dette | 2 | M | P3 |
 
 ---
@@ -515,7 +515,12 @@ pas un header tiers), utile pour ses propres interfaces.
 Scry génère un header temporaire qui inclut les sources et déclare
 `template struct …;`, puis le parse en plus.
 
-#### D2. Cibles 32 bits et big-endian · P3 · M
+#### D2. Cibles 32 bits et big-endian · P3 · M · **en partie**
+
+**Fait** (6 déc. 2026) : `scry raven --endian big` (ou `[raven] endian`) écrit
+la ligne `endian big` du `.rvndesc`, et Vigie lit, force et écrit alors les
+nombres gros-boutistes. Le reste ci-dessous (décodage Python de Scry, taille
+des pointeurs) n'est pas fait.
 
 **Problème.** Le décodage Python suppose little-endian (`runtime/memory.py`,
 `runtime/shm.py`) et la taille des pointeurs de l'hôte.
@@ -537,7 +542,11 @@ version 1) pour les outils tiers, et tester sa rétrocompatibilité.
 
 ---
 
-#### D5. Glue pour RAVEN · P2 · M
+#### D5. Glue pour RAVEN · P2 · M · **fait autrement**
+
+RAVEN est devenu le noyau de Vigie (dépôt à part) ; la glue a pris la forme
+du descripteur `.rvndesc` que `scry raven` écrit (canaux, champs, champs de
+bits, énumérations, endianness). La fiche d'origine reste pour l'historique.
 
 **Problème.** RAVEN ne parse pas de headers : il lui faut une
 description compilée de ce qu'il doit lire.
@@ -588,7 +597,13 @@ besoin de lancer `scry gen` à la main.
 
 ### Axe F : dette technique
 
-#### F1. Nettoyage · P1 · S
+#### F1. Nettoyage · P1 · S · **fait**
+
+Fait le 6 déc. 2026 : `SharedMemorySource` retiré, lint corrigé, `autotest/`
+dans le périmètre de `ruff check .` (`pyproject.toml`), README remis à jour
+(commandes, état, arborescence, § 9).
+
+Ce qui était prévu :
 
 - supprimer `SharedMemorySource` de `runtime/memory.py`, remplacé par
   `runtime/shm.py` ;
@@ -609,17 +624,18 @@ leur API, quand une des pistes B1, B2 ou D1 les touchera.
 
 | Phase | Contenu | Durée indicative |
 |---|---|---|
-| **1. Fiabiliser** | A1, ~~A2~~, F1, E1, ~~C1~~ | 1 à 2 semaines |
+| **1. Fiabiliser** | A1, ~~A2~~, ~~F1~~, E1, ~~C1~~ | 1 à 2 semaines |
 | **2. Piloter un simulateur** | ~~B1~~, ~~B2~~, ~~B3~~, ~~B5~~, ~~B6~~ | **faite** |
 | **3. Exploiter les séances** | B7, B8, C2, C3, C4, E2, E4 | 4 à 6 semaines |
 | **4. Opportuniste** | A3, A4, A5, B4, B9, C5, C6, D1 à D4, E3, F2 | au fil des besoins |
 
-De la phase 1 il ne reste que **A1**, la CI, et c'est la pièce qui compte :
+De la phase 1 il reste **A1**, la CI, et **E1**, le cache de parsing ; la CI est la pièce qui compte :
 A2 a montré que la cible Windows tient, mais rien ne le vérifiera plus si
 personne ne relance la suite à la main. La **phase 2 est faite** : un script
 embarqué appelle les fonctions du header, lit les conteneurs STL, n'écrit que
 là où on l'y autorise, sait où part son temps, et se recharge sans relancer le
-simulateur. La suite utile est donc du côté de RAVEN, ou de la phase 3.
+simulateur. La suite utile est donc du côté de Vigie (`scry raven`, routes du
+dispatch générées depuis la configuration), ou de la phase 3.
 
 ---
 
@@ -644,4 +660,4 @@ simulateur. La suite utile est donc du côté de RAVEN, ou de la phase 3.
 | Code généré | 735 lignes (ImGui), 743 lignes (pybind) | `test_structs_complexe.h` |
 | Compilation d'un module pybind | ~20 s | g++ -O1, un header |
 | Accès Python | 60 à 420 ns ; ~4 µs par cycle type | g++ -O2, Python 3.11 |
-| Tests | 266 | Linux, castxml, g++, Dear ImGui, libpython |
+| Tests | 266, puis 361 (6 déc. 2026) | Linux, castxml, g++, Dear ImGui, libpython ; Windows, cl |

@@ -212,8 +212,8 @@ def render_memory_map(root, selected=None, height=24.0):
     draw.add_text(x0 + width - imgui.calc_text_size(end_label)[0], y1 + 2, muted, end_label)
     if selected is not None and selected.offset and selected.size and not selected.is_root:
         mark = "@%d" % selected.offset
-        mx = min(max(x0 + selected.offset * scale, x0 + 20),
-                 x0 + width - imgui.calc_text_size(end_label)[0] - imgui.calc_text_size(mark)[0] - 12)
+        room = imgui.calc_text_size(end_label)[0] + imgui.calc_text_size(mark)[0] + 12
+        mx = min(max(x0 + selected.offset * scale, x0 + 20), x0 + width - room)
         draw.add_text(mx, y1 + 2, _u32((1.0, 1.0, 1.0)), mark)
     imgui.dummy(width, line_h + 6)
 

@@ -122,10 +122,11 @@ def test_champs_de_bits(tmp_path):
     lines = open(written[0]).read().splitlines()
 
     def after(path):
-        i = next(k for k, l in enumerate(lines) if l.endswith(" " + path))
+        i = next(k for k, line in enumerate(lines) if line.endswith(" " + path))
         return lines[i], lines[i + 1]
 
-    assert any(l.startswith("channel 0 0 12 7 Etat") for l in lines)  # 7 champs, sans les lignes bits
+    # 7 champs, sans les lignes bits
+    assert any(line.startswith("channel 0 0 12 7 Etat") for line in lines)
     assert after("mode") == ("field 1 -1 uint 4 4 1 -1 - mode", "bits 0 3")
     assert after("delta") == ("field 2 -1 int 4 4 1 -1 - delta", "bits 3 5")
     assert after("flag") == ("field 3 -1 uint 4 4 1 -1 - flag", "bits 8 1")

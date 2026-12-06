@@ -11,9 +11,11 @@ Chaîne technique : **castxml** produit un AST XML à partir du header, en
 utilisant la même ABI que le compilateur cible. **pygccxml** expose cet AST en
 Python. **Jinja** génère le C++ à partir du modèle extrait.
 
-Objectif à terme : un visualiseur de mémoire live, alimenté par mémoire
-partagée ou par le réseau, capable d'afficher l'état interne d'un processus
-qu'on n'instrumente pas.
+Ce qu'il en fait : un visualiseur de mémoire live (mémoire partagée), un
+Python embarqué qui pilote l'application par ses propres types, et les
+descripteurs `.rvndesc` qui disent à **Vigie** (dépôt à part : capture,
+relais réseau, enregistrement et rejeu) comment lire les messages. Scry lit
+les headers ; Vigie n'en lit jamais.
 
 Ce document sert de point d'entrée pour reprendre le projet, humain ou agent.
 Pour le fonctionnement de l'environnement Python lui-même, voir
@@ -99,6 +101,7 @@ scry viewer --run        compile et lance le visualiseur C++ natif (ImGui, Direc
 scry producer --run      compile et lance le producteur de démo en mémoire partagée
 scry watch               affiche en continu les valeurs publiées dans un canal
 scry gen --pybind        ajoute les bindings pybind11 : types, variables, fonctions, module embarqué
+scry raven               écrit le descripteur .rvndesc d'un canal pour Vigie (--endian big au besoin)
 ```
 
 Options communes : `-H / --header` cible un autre header, `-c / --config` un
@@ -165,7 +168,11 @@ visualiseur natif le décodent par offset. Voir § 7 ter.
 Comparaison d'ABI entre deux livraisons d'un header : `scry diff`, voir
 § 7 bis.
 
-Non fait à ce stade : l'édition des valeurs et le filtrage des namespaces.
+Descripteurs pour Vigie : `scry raven` écrit le `.rvndesc` (canaux, champs,
+champs de bits, énumérations, unités, endianness), que Vigie lit sans headers.
+
+Non fait à ce stade : l'édition des valeurs dans les IHM (C2), et une CI
+(A1) ; la validation Windows reste manuelle. Voir § 9.
 
 ---
 
@@ -208,13 +215,19 @@ src/
       msvc_env.py           détection de Visual Studio, chargement de vcvars
       castxml_bases.py      offsets des classes de base, que pygccxml ne lit pas
       comments.py           commentaires de documentation relus dans le source
+    verify.py               scry verify : compile les assertions ABI, par profil de build
     codegen/
       generator.py          contexte Jinja et écriture du header généré
+      pybind.py             bindings pybind11 (types, variables, fonctions, vues)
+      raven.py              descripteur .rvndesc pour Vigie (scry raven)
       templates/
         introspection.h.j2  template du C++ d'introspection
+        abi_checks.h.j2     assertions d'ABI seules
+        producer.cpp.j2     producteur de démo
+        pybind.h.j2         module embarqué
     producer.py             producteur de démo en mémoire partagée : génération, compilation
     runtime/
-      memory.py             décodage de valeurs depuis un buffer ou une SHM
+      memory.py             décodage de valeurs par offset, sur une source d'octets
       scry_shm.h            protocole de mémoire partagée, côté C++ (seqlock)
       shm.py                lecteur Python du même protocole
       watch.py              scry watch : les valeurs d'un canal, en console
@@ -222,6 +235,10 @@ src/
       app.py                boucle ImGui
       tree.py               arbre d'affichage construit depuis le modèle
       render.py             rendu arbre + tableau
+      inspector.py          inspecteur : ce que le modèle sait du nœud choisi
+    viewer/
+      build.py              compilation du visualiseur natif
+      scry_viewer.cpp       visualiseur C++ (ImGui, DirectX 11)
 ```
 
 Le découpage suit les responsabilités. `parsing` est la seule zone qui connaît
@@ -775,9 +792,10 @@ Le brainstorm complet, avec l'état des lieux mesuré, trente pistes chiffrées
 en valeur, effort et risque, et une feuille de route en quatre phases, est dans
 [docs/AMELIORATIONS.md](docs/AMELIORATIONS.md).
 
-En tête de liste : une CI Linux et Windows/MSVC, et le rechargement à chaud des
-scripts. Le filtrage des types, les fonctions du header et les vues sur les
-conteneurs STL sont faits.
+En tête de liste : une CI Linux et Windows/MSVC (A1), et le cache de parsing
+par défaut (E1). Faits : le filtrage des types, les fonctions du header, les
+vues sur les conteneurs STL, le rechargement à chaud, le budget par tick, la
+liste blanche d'écriture, et le nettoyage (F1).
 
 ---
 

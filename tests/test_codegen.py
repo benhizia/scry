@@ -193,7 +193,8 @@ def test_doc_en_infobulle_et_en_commentaire():
     text = generator.render([s], _cfg())
     # Litteral C++ echappe, passe en dernier argument de detail::row.
     assert 'detail::kColorFundamental, false, "Regime en \\"tr/min\\"");' in text
-    assert 'detail::row("b##4", "int", 4, 4, detail::RowKind::Leaf, detail::kColorFundamental);' in text
+    assert ('detail::row("b##4", "int", 4, 4, detail::RowKind::Leaf, '
+            'detail::kColorFundamental);') in text
     # Commentaire d'une ligne sans antislash final, qui avalerait la suivante.
     assert '// Etat "moteur"\n' in text
     assert s.to_dict()["doc"] == 'Etat "moteur" \\'

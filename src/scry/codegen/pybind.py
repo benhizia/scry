@@ -915,7 +915,7 @@ class Binder(object):
         return t.py_path if t is not None else "object"
 
     def _bind_fields(self, t: BoundType, fields, flattened: bool):
-        O, c = t.alias, t.var
+        al, c = t.alias, t.var
         for f in fields:
             if f.is_static:
                 t.lines.append("// %s : membre statique, hors instance" % f.name)
@@ -932,7 +932,7 @@ class Binder(object):
                 self._bind_fields(t, f.children, flattened=True)
                 continue
             name, py = f.name, py_identifier(f.name)
-            line, hint = self._member(t, f, O, c, name, py, flattened)
+            line, hint = self._member(t, f, al, c, name, py, flattened)
             if line is None:
                 t.lines.append("// %s : %s" % (name, hint))
                 continue
@@ -942,16 +942,16 @@ class Binder(object):
                 # Commentaire du header : docstring de la propriete, help() le montre.
                 t.lines.append('detail::doc(%s, "%s", "%s");' % (c, py, _cstr(f.doc)))
 
-    def _member(self, t, f, O, c, name, py, flattened):
+    def _member(self, t, f, al, c, name, py, flattened):
         """(ligne C++, indication de type Python), ou (None, raison)."""
         w = self.can_write("%s::%s" % (t.qualified or t.key, name))
         if w:
             scalar_prop = ('%s.def_property("%s", [](const %s& o) { return o.%s; }, '
                            '[](%s& o, decltype(%s::%s) v) { o.%s = v; });'
-                           % (c, py, O, name, O, O, name, name))
+                           % (c, py, al, name, al, al, name, name))
         else:
             scalar_prop = ('%s.def_property_readonly("%s", [](const %s& o) { return o.%s; });'
-                           % (c, py, O, name))
+                           % (c, py, al, name))
         if f.is_bitfield:
             return scalar_prop, _scalar_hint(f.type_name, f.size)
         if f.kind in (model.FUNDAMENTAL, model.ENUM):
@@ -961,16 +961,16 @@ class Binder(object):
             if flattened:
                 return scalar_prop, hint
             return ('detail::field(%s, "%s", &%s::%s, %s);'
-                    % (c, py, O, name, _cbool(w)), hint)
+                    % (c, py, al, name, _cbool(w)), hint)
         if f.kind == model.POINTER:
             span = self._span_info.get((t.qualified or t.key, name))
             if span is not None and not span["reason"]:
                 return ('detail::span_member(%s, "%s", &%s::%s, &%s::%s);'
-                        % (c, py, O, name, O, span["count"]), span["hint"])
+                        % (c, py, al, name, al, span["count"]), span["hint"])
             return ('%s.def_property_readonly("%s", [](const %s& o) { return '
-                    'reinterpret_cast<std::uintptr_t>(o.%s); });' % (c, py, O, name), "int")
+                    'reinterpret_cast<std::uintptr_t>(o.%s); });' % (c, py, al, name), "int")
         if f.kind == model.ARRAY:
-            return self._array(t, f, O, c, name, py)
+            return self._array(t, f, al, c, name, py)
         if f.kind in model.AGGREGATES:
             q = f.qualified_type
             if f.container == "vector":
@@ -978,37 +978,37 @@ class Binder(object):
                 if rec.get("reason") or not rec:
                     return None, rec.get("reason", "std::vector non decrit")
                 ligne = ('detail::vector_member(%s, "%s", &%s::%s, %s);'
-                         % (c, py, O, name, _cbool(w)))
+                         % (c, py, al, name, _cbool(w)))
                 if rec["mode"] == "numeric":
                     return ligne, "numpy.ndarray"
                 return ligne, "VectorView[%s]" % rec["hint"]
             if _is_std_string(q):
                 return ('detail::field(%s, "%s", &%s::%s, %s);'
-                        % (c, py, O, name, _cbool(w)), "str")
+                        % (c, py, al, name, _cbool(w)), "str")
             if q.startswith("std::array<"):
-                return self._std_array_member(f, O, c, name, py, w)
+                return self._std_array_member(f, al, c, name, py, w)
             if _is_std(q):
                 return None, "%s non liee (STL, pas un POD)" % q.split("<")[0]
             key = q or "%s.%s" % (t.key, name)
             if flattened:
                 return ('%s.def_property_readonly("%s", py::cpp_function([](%s& o) -> auto& '
                         '{ return o.%s; }, py::return_value_policy::reference_internal));'
-                        % (c, py, O, name), self._hint_for_type(key))
+                        % (c, py, al, name), self._hint_for_type(key))
             # Une structure imbriquee reste une VUE : c'est l'ecriture de ses
             # propres membres que la liste blanche gouverne, chacun chez lui.
             # 'w' ne decide ici que d'une affectation en bloc, obj.sous = autre.
             return ('detail::field(%s, "%s", &%s::%s, %s);'
-                    % (c, py, O, name, _cbool(w)), self._hint_for_type(key))
+                    % (c, py, al, name, _cbool(w)), self._hint_for_type(key))
         return None, "type non gere (%s)" % f.type_name
 
-    def _array(self, t, f, O, c, name, py):
+    def _array(self, t, f, al, c, name, py):
         w = self.can_write("%s::%s" % (t.qualified or t.key, name))
         if f.children:
             elem = f.children[0]
             key = (elem.qualified_type if elem.qualified_type and not _is_std(elem.qualified_type)
                    else "%s.%s[]" % (t.key, name))
             return ('%s.def_property_readonly("%s", py::cpp_function([](%s& o) { return '
-                    'detail::make_view(o.%s); }, py::keep_alive<0, 1>()));' % (c, py, O, name),
+                    'detail::make_view(o.%s); }, py::keep_alive<0, 1>()));' % (c, py, al, name),
                     "ArrayView[%s]" % self._hint_for_type(key))
         base = _elem_base(f.elem_type)
         multi = "[" in (f.elem_type or "")
@@ -1017,12 +1017,12 @@ class Binder(object):
         if canon in CHAR_TYPES and not multi:
             if not w:
                 return ('%s.def_property_readonly("%s", [](const %s& o) { '
-                        'return detail::char_get(o.%s); });' % (c, py, O, name), "str")
+                        'return detail::char_get(o.%s); });' % (c, py, al, name), "str")
             return ('%s.def_property("%s", [](const %s& o) { return detail::char_get(o.%s); }, '
                     '[](%s& o, const std::string& s) { detail::char_set(o.%s, s, "%s"); });'
-                    % (c, py, O, name, O, name, name), "str")
+                    % (c, py, al, name, al, name, name), "str")
         if canon in model.PRINTF_FORMATS:
-            return self._numeric_array(O, c, name, py, w), "numpy.ndarray"
+            return self._numeric_array(al, c, name, py, w), "numpy.ndarray"
         return None, "tableau de %s non gere" % (f.elem_type or "?")
 
     @staticmethod
@@ -1037,18 +1037,18 @@ class Binder(object):
         return ('%s.def_property("%s", %s, [](%s& o, py::object v) { '
                 'detail::numeric_assign(o.%s, v); });' % (c, py, lire, alias, name))
 
-    def _std_array_member(self, f, O, c, name, py, writable: bool):
+    def _std_array_member(self, f, al, c, name, py, writable: bool):
         inner = f.children[0] if f.children else None
         if inner is not None and inner.children:
             elem = inner.children[0]
             key = elem.qualified_type if elem.qualified_type else ""
             return ('%s.def_property_readonly("%s", py::cpp_function([](%s& o) { return '
-                    'detail::make_view(o.%s); }, py::keep_alive<0, 1>()));' % (c, py, O, name),
+                    'detail::make_view(o.%s); }, py::keep_alive<0, 1>()));' % (c, py, al, name),
                     "ArrayView[%s]" % self._hint_for_type(key))
         if inner is not None:
             base = _elem_base(inner.elem_type)
             if model.canonical_type(base) in model.PRINTF_FORMATS and base not in CHAR_TYPES:
-                return self._numeric_array(O, c, name, py, writable), "numpy.ndarray"
+                return self._numeric_array(al, c, name, py, writable), "numpy.ndarray"
         return None, "std::array non gere"
 
     def _services(self, t: BoundType):
