@@ -10,6 +10,7 @@ binaires (RAVEN_BUILD_DIR). Saute si aucun build RAVEN n'est trouve.
 RAVEN_RING_PREFIX donne le prefixe de la source anneau (« rvnring: » par defaut).
 """
 
+import json
 import os
 import socket
 import subprocess
@@ -224,15 +225,16 @@ def test_plusieurs_liaisons_par_le_protocole(tmp_path):
     if not (switch.is_file() and route.is_file()):
         pytest.skip("descripteurs des scenarios de relais absents")
 
-    ini = tmp_path / "deux.ini"
-    ini.write_text(
-        "[link.commandes]\ndesc = %s\ntype = tcp\nlisten = 127.0.0.1:%d\n"
-        "forward = 127.0.0.1:%d\na_to_b = SwitchCommand\nb_to_a = SwitchAck\n\n"
-        "[link.route]\ndesc = %s\ntype = tcp\nlisten = 127.0.0.1:%d\n"
-        "forward = 127.0.0.1:%d\na_to_b = ComplexCommand\nb_to_a = ComplexReply\n"
-        % (switch.as_posix(), _port_libre(), _port_libre(),
-           route.as_posix(), _port_libre(), _port_libre()),
-        encoding="utf-8")
+    # vigie_liaisons.json (format des liaisons de Vigie depuis le 7 déc. 2026).
+    ini = tmp_path / "deux.json"
+
+    def tcp(desc, a_to_b, b_to_a):
+        return {"type": "tcp", "desc": desc.as_posix(), "listen": "127.0.0.1:%d" % _port_libre(),
+                "forward": "127.0.0.1:%d" % _port_libre(), "a_to_b": a_to_b, "b_to_a": b_to_a}
+
+    ini.write_text(json.dumps({"format": "vigie-liaisons", "version": "1.0", "liaisons": {
+        "commandes": tcp(switch, "SwitchCommand", "SwitchAck"),
+        "route": tcp(route, "ComplexCommand", "ComplexReply")}}, indent=2), encoding="utf-8")
 
     port = _port_libre()
     rec = subprocess.Popen([str(_exe("raven")), "--link", str(ini), "--port", str(port)],
