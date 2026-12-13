@@ -1,0 +1,114 @@
+"""Suite de la revue de decembre 2026 : les points laisses ouverts par la PR 17.
+
+Comme pour test_revue_regressions, un cas qui depend de ce que castxml rend
+part d'un vrai header.
+"""
+
+import pytest
+
+import toolchain
+from scry import model
+from scry.codegen import raven
+from scry.config import load_config
+from scry.parsing.introspect import Introspector
+
+needs_castxml = pytest.mark.skipif(toolchain.CASTXML is None, reason="castxml absent")
+
+
+def _parse(directory, text):
+    (directory / "h.h").write_text(text, encoding="utf-8")
+    ini = directory / "scry.ini"
+    ini.write_text(toolchain.ini_paths(cache="off") + toolchain.ini_castxml(), encoding="utf-8")
+    it = Introspector(load_config(ini))
+    structs = it.parse([str(directory / "h.h")])
+    return it, structs
+
+
+def _fields(text):
+    """{chemin: ligne field decoupee}"""
+    return {line.split(" ")[9]: line.split(" ") for line in text.splitlines()
+            if line.startswith("field ")}
+
+
+# ---------------------------------------------------------------------------
+# Point 2 : nature de l'element d'un tableau (elem_kind)
+# ---------------------------------------------------------------------------
+TABLEAUX = """#pragma once
+#include <cstdint>
+enum class Mode : int { A, B, C };
+enum class E8 : std::uint8_t { X = 200 };
+struct S { int a; float b; };
+struct Arr {
+    Mode m1[3];
+    Mode m2[2][2];
+    E8 u[2];
+    int* p[2];
+    int* pp[2][3];
+    S s2[2][3];
+    double d[2][2];
+};
+extern Arr g_arr;
+extern Mode g_modes[4];
+"""
+
+
+@pytest.fixture(scope="module")
+def tableaux(tmp_path_factory):
+    if toolchain.CASTXML is None:
+        pytest.skip("castxml absent")
+    return _parse(tmp_path_factory.mktemp("tableaux"), TABLEAUX)
+
+
+@needs_castxml
+def test_elem_kind_dans_le_modele(tableaux):
+    it, _ = tableaux
+    arr = next(v for v in it.variables if v.name == "g_arr").field
+    kinds = {c.name: c.elem_kind for c in arr.children}
+    assert kinds["m1"] == kinds["m2"] == kinds["u"] == model.ENUM
+    assert kinds["p"] == kinds["pp"] == model.POINTER
+    assert kinds["s2"] == model.STRUCT
+    assert kinds["d"] == model.FUNDAMENTAL
+    m2 = next(c for c in arr.children if c.name == "m2")
+    assert m2.enum_type.endswith("Mode") and [n for n, _ in m2.enum_items] == ["A", "B", "C"]
+
+
+@needs_castxml
+def test_tableau_de_pointeurs_a_sa_taille(tableaux):
+    """pygccxml ne donne pas la taille d'un pointeur element de tableau."""
+    it, _ = tableaux
+    arr = next(v for v in it.variables if v.name == "g_arr").field
+    sizes = {c.name: c.size for c in arr.children}
+    assert sizes["p"] in (8, 16)
+    assert sizes["pp"] == 3 * sizes["p"]
+
+
+@needs_castxml
+def test_tableaux_dans_le_rvndesc(tableaux):
+    it, _ = tableaux
+    text, *_ = raven.build(raven.select_channels(it.variables, ["g_arr", "g_modes"]))
+    f = _fields(text)
+    ptr = f["p"][5]
+    assert f["m1"][3:8] == ["enum", f["m1"][4], "4", "3", "0"]
+    assert f["m2"][3] == "enum" and f["m2"][6] == "4" and f["m2"][7] == "0"
+    assert f["u"][3] == "uint" and f["u"][7] == "1"      # enum non signee
+    assert f["p"][3] == "pointer" and f["p"][6] == "2" and ptr in ("4", "8")
+    assert f["pp"][3] == "pointer" and f["pp"][5] == ptr and f["pp"][6] == "6"
+    assert f["s2"][3] == "other" and f["s2"][5] == "48" and f["s2"][6] == "1"
+    assert f["d"][3:7] == ["float", f["d"][4], "8", "4"]
+    # Variable globale tableau d'enums, canal a elle seule.
+    assert f["g_modes"][3] == "enum" and f["g_modes"][6] == "4" and f["g_modes"][7] == "0"
+
+
+def test_element_count_et_element_size():
+    m = model.Field(name="m", type_name="int [3][4]", kind=model.ARRAY, size=48,
+                    array_len=3, elem_type="int [4]")
+    assert model.element_count(m) == 12 and model.element_size(m) == 4
+    scalar = model.Field(name="x", type_name="int", kind=model.FUNDAMENTAL, size=4)
+    assert model.element_count(scalar) == 1 and model.element_size(scalar) == 4
+
+
+def test_tableau_d_enums_non_signees():
+    e = model.Field(name="e", type_name="E [2]", kind=model.ARRAY, size=2, array_len=2,
+                    elem_type="E", elem_kind=model.ENUM, enum_items=[("X", 200)])
+    assert e.enum_unsigned
+    assert model.enum_cases(e) == [(200, "X")]

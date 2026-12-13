@@ -13,6 +13,7 @@ besoin que d'un pointeur de base et de cet offset.
 """
 
 import fnmatch
+import re
 from dataclasses import dataclass, field as dc_field
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -50,6 +51,11 @@ class Field:
     # Tableaux
     array_len: Optional[int] = None
     elem_type: Optional[str] = None
+    # Nature de l'element le plus interieur d'un tableau, toutes dimensions
+    # traversees : ENUM pour 'Mode m[3][4]', POINTER pour 'T* p[2]', STRUCT pour
+    # 'S s[2][3]'. Vide hors tableau. Pour un tableau d'enums, enum_items et
+    # enum_type sont ceux de l'enum element. On ne la devine plus sur elem_type.
+    elem_kind: str = ""
 
     # Conteneur STL reconnu : "vector" pour l'instant, vide sinon. Ses elements
     # ne sont PAS dans la structure : ils vivent au bout d'un pointeur, et leur
@@ -105,9 +111,9 @@ class Field:
         aucun doute. Sinon, toutes les valeurs declarees se lisent de meme en
         signe ou non : on garde le signe, comme avant.
         """
-        if self.kind != ENUM or not self.enum_items:
+        if not self.enum_items or ENUM not in (self.kind, self.elem_kind):
             return False
-        bits = 8 * (self.size or 4)
+        bits = 8 * (element_size(self) or 4)
         return any(value >= 1 << (bits - 1) for _, value in self.enum_items)
 
     @property
@@ -146,6 +152,7 @@ class Field:
             "qualified_type": self.qualified_type,
             "array_len": self.array_len,
             "elem_type": self.elem_type,
+            "elem_kind": self.elem_kind,
             "container": self.container,
             "elem": self.elem.to_dict() if self.elem is not None else None,
             "bit_width": self.bit_width,
@@ -287,6 +294,28 @@ def layout_items(fields: List[Field], size: Optional[int], with_holes: bool = Tr
     return [(offset, fld, span) for offset, _, _, fld, span in items]
 
 
+_DIM_RE = re.compile(r"\[(\d+)\]")
+
+
+def element_count(fld: Field) -> int:
+    """Nombre d'elements d'un tableau, toutes dimensions : 12 pour 'int m[3][4]'
+    (array_len 3, elem_type 'int [4]'). 1 hors tableau."""
+    if fld.kind != ARRAY or not fld.array_len:
+        return 1
+    count = fld.array_len
+    for dim in _DIM_RE.findall(fld.elem_type or ""):
+        count *= int(dim)
+    return count
+
+
+def element_size(fld: Field) -> Optional[int]:
+    """Taille d'un element le plus interieur ; la taille du champ hors tableau."""
+    if fld.size is None:
+        return None
+    count = element_count(fld)
+    return fld.size // count if count else None
+
+
 def enum_cases(fld: Field) -> List[Tuple[int, str]]:
     """(valeur, nom) d'une enum, valeur ramenee au signe de son type sous-jacent.
 
@@ -296,7 +325,7 @@ def enum_cases(fld: Field) -> List[Tuple[int, str]]:
     un switch C++ aurait deux cas identiques. Sans valeurs connues, on retombe
     sur les noms seuls, numerotes a partir de 0.
     """
-    bits = 8 * (fld.size or 4)
+    bits = 8 * (element_size(fld) or 4)
     items = fld.enum_items or [(name, i) for i, name in enumerate(fld.enum_values)]
     out, seen = [], set()
     for name, value in items:
