@@ -1,5 +1,5 @@
 #pragma once
-// Enums a type sous-jacent non signe, unions et structs anonymes, bases.
+// Enums a type sous-jacent non signe, unions anonymes, bases.
 // Ajoute par Scry (revue de decembre 2026) : le rendu ImGui d'une enum non
 // signee passe par une autre branche du template (switch sur unsigned long long).
 #include <cstdint>
@@ -16,5 +16,6 @@ struct Mesure : Socle {
     Signe signe;
     Octet etats[2];
     union { std::int32_t i; float f; };
-    struct { std::uint16_t lo; std::uint16_t hi; };
+    // Pas de struct anonyme ici : extension non standard (C4201 sous MSVC /W4).
+    union { std::uint16_t mot; std::uint8_t octets[2]; };
 };
