@@ -1269,14 +1269,15 @@ def select_variables(variables: Sequence[model.Variable], cfg: Config
                      ) -> List[model.Variable]:
     """[pybind] expose et hide : motifs glob sur le nom qualifie.
 
-    expose vide ou absent : tout. hide l'emporte sur expose.
+    expose vide ou absent : tout. hide l'emporte sur expose. Meme regle que
+    'writable' et -t (model.matches_type) : un motif sans joker vaut aussi pour
+    ce qu'il contient, 'expose = sim' expose sim::g_etat.
     """
-    import fnmatch
     expose = cfg.get_list("pybind", "expose") or ["*"]
     hide = cfg.get_list("pybind", "hide")
     return [v for v in variables
-            if any(fnmatch.fnmatchcase(v.qualified_name, p) for p in expose)
-            and not any(fnmatch.fnmatchcase(v.qualified_name, p) for p in hide)]
+            if model.matches_type(v.qualified_name, expose)
+            and not model.matches_type(v.qualified_name, hide)]
 
 
 def select_functions(functions: Sequence[model.Function], cfg: Config
@@ -1284,20 +1285,21 @@ def select_functions(functions: Sequence[model.Function], cfg: Config
     """[pybind] functions et hide_functions : motifs glob sur le nom qualifie.
 
     functions vide ou absent : toutes. hide_functions l'emporte, comme hide
-    l'emporte sur expose. Un motif SANS joker vaut de plus autorisation
-    explicite : c'est la seule facon d'exposer une fonction seulement declaree
-    dans le header, dont le symbole vit dans la bibliotheque du tiers.
+    l'emporte sur expose, et un motif sans joker vaut pour ce qu'il contient
+    (model.matches_type). Un motif SANS joker qui nomme la fonction elle-meme
+    vaut de plus autorisation explicite : c'est la seule facon d'exposer une
+    fonction seulement declaree dans le header, dont le symbole vit dans la
+    bibliotheque du tiers.
     """
-    import fnmatch
     keep = cfg.get_list("pybind", "functions")
     hide = cfg.get_list("pybind", "hide_functions")
     named = {p.strip() for p in keep if not any(c in p for c in "*?[")}
     out = []
     for fn in functions:
         name = fn.qualified_name
-        if keep and not any(fnmatch.fnmatchcase(name, p) for p in keep):
+        if keep and not model.matches_type(name, keep):
             continue
-        if any(fnmatch.fnmatchcase(name, p) for p in hide):
+        if model.matches_type(name, hide):
             continue
         out.append(BoundFunction(fn, explicit=name in named))
     return out

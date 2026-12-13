@@ -112,3 +112,45 @@ def test_tableau_d_enums_non_signees():
                     elem_type="E", elem_kind=model.ENUM, enum_items=[("X", 200)])
     assert e.enum_unsigned
     assert model.enum_cases(e) == [(200, "X")]
+
+
+# ---------------------------------------------------------------------------
+# Point 7 : [pybind] expose et hide suivent la regle des autres filtres
+# ---------------------------------------------------------------------------
+def _cfg(tmp_path, pybind):
+    ini = tmp_path / "scry.ini"
+    ini.write_text("[pybind]\n" + pybind, encoding="utf-8")
+    return load_config(str(ini))
+
+
+def _var(name):
+    return model.Variable(name=name.split("::")[-1], qualified_name=name,
+                          field=model.Field(name=name, type_name="int",
+                                            kind=model.FUNDAMENTAL, size=4))
+
+
+def test_expose_sans_joker_vaut_pour_le_namespace(tmp_path):
+    from scry.codegen import pybind
+    variables = [_var("sim::g_etat"), _var("sim::interne::g_x"), _var("autre::g_y")]
+    cfg = _cfg(tmp_path, "expose = sim\nhide = sim::interne\n")
+    assert [v.qualified_name for v in pybind.select_variables(variables, cfg)] \
+        == ["sim::g_etat"]
+
+
+def test_expose_par_motif_inchange(tmp_path):
+    from scry.codegen import pybind
+    variables = [_var("sim::g_etat"), _var("autre::g_y")]
+    cfg = _cfg(tmp_path, "expose = autre::*\n")
+    assert [v.qualified_name for v in pybind.select_variables(variables, cfg)] == ["autre::g_y"]
+
+
+def test_functions_sans_joker_vaut_pour_le_namespace(tmp_path):
+    from scry.codegen import pybind
+    def fn(q):
+        return model.Function(name=q.split("::")[-1], qualified_name=q,
+                              returns=model.TypeRef(cpp="void"))
+    fns = [fn("sim::f"), fn("sim::cache::g"), fn("ext::h")]
+    cfg = _cfg(tmp_path, "functions = sim ; ext::h\nhide_functions = sim::cache\n")
+    out = pybind.select_functions(fns, cfg)
+    assert [b.fn.qualified_name for b in out] == ["sim::f", "ext::h"]
+    assert [b.explicit for b in out] == [False, True]
