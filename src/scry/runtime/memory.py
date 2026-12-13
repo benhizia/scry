@@ -37,6 +37,18 @@ STRUCT_FORMATS = {
 }
 
 
+# long et unsigned long n'ont pas de taille fixe : 4 octets sous Windows (LLP64),
+# 8 sous Linux et macOS (LP64). En mode '<', struct leur donne toujours 4 octets :
+# on choisit donc le format d'apres la taille que castxml a vue.
+_SIZED_LONG = {("l", 8): "q", ("L", 8): "Q", ("l", 4): "i", ("L", 4): "I"}
+
+
+def struct_format(type_name: str, size: Optional[int]) -> Optional[str]:
+    """Format struct (sans '<') d'un type fondamental de cette taille, ou None."""
+    fmt = STRUCT_FORMATS.get(model.canonical_type(type_name, size))
+    return _SIZED_LONG.get((fmt, size), fmt)
+
+
 class MemorySource(object):
     """Interface minimale d'une source d'octets."""
 
@@ -76,7 +88,7 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
         if raw is None:
             return None
         value = (int.from_bytes(raw, "little") >> shift) & ((1 << width) - 1)
-        fmt = STRUCT_FORMATS.get(model.canonical_type(field.type_name, field.size))
+        fmt = struct_format(field.type_name, field.size)
         if fmt == "?":
             return "true" if value else "false"
         if fmt is not None and fmt.islower() and fmt != "c" and value >> (width - 1):
@@ -107,7 +119,7 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
         return '"%s"' % text.decode("utf-8", errors="replace")
 
     if field.kind == model.FUNDAMENTAL:
-        fmt = STRUCT_FORMATS.get(model.canonical_type(field.type_name, field.size))
+        fmt = struct_format(field.type_name, field.size)
         if fmt is None:
             return None
         raw = source.read(field.abs_offset, struct.calcsize("<" + fmt))

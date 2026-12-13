@@ -29,6 +29,15 @@ class TreeNode(object):
     def add(self, child: "TreeNode") -> "TreeNode":
         child.parent = self
         child.id = "%s/%s" % (self.id, child.name)
+        # Deux freres de meme libelle (deux unions anonymes) auraient le meme id :
+        # la selection et le filtre de l'IHM tomberaient sur le premier. Le
+        # suivant prend un suffixe.
+        taken = {c.id for c in self.children}
+        n = 2
+        base = child.id
+        while child.id in taken:
+            child.id = "%s#%d" % (base, n)
+            n += 1
         self.children.append(child)
         return child
 

@@ -509,3 +509,10 @@ def _brule(secondes: float):
     while time.perf_counter() < fin:
         total += 1.0
     return total
+
+
+def test_diff_nan_stable():
+    # NaN != NaN : un NaN qui ne bouge pas n'est pas une difference.
+    nan = float("nan")
+    assert diff({"x": nan}, {"x": nan}) == []
+    assert diff({"x": nan}, {"x": 1.0}) == ["x : nan -> 1.0"]

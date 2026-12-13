@@ -25,6 +25,7 @@ Sans -H, ce sont [paths] headers puis, a defaut, [paths] header qui servent.
 """
 
 import argparse
+import configparser
 import os
 import sys
 
@@ -468,7 +469,13 @@ def main(argv=None):
     args.exclude_type = getattr(args, "exclude_type", None)
     args.verbose = getattr(args, "verbose", False)
     args.traceback = getattr(args, "traceback", False)
-    cfg = load_config(args.config) if args.config else load_config()
+    try:
+        cfg = load_config(args.config) if args.config else load_config()
+    except (OSError, configparser.Error) as exc:
+        # -c vers un fichier absent, SCRY_CONFIG errone, ini mal forme : un message,
+        # pas une pile.
+        print("[configuration] %s" % exc, file=sys.stderr)
+        return 1
 
     handlers = {"check": cmd_check, "dump": cmd_dump, "gen": cmd_gen,
                 "json": cmd_json, "diff": cmd_diff, "ui": cmd_ui, "verify": cmd_verify,

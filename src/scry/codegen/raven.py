@@ -38,6 +38,7 @@ FORMAT_VERSION = 1
 FRAME_ALIGN = 8
 
 _UNIT_RE = re.compile(r"^\s*\[([^\]]+)\]")
+_DIM_RE = re.compile(r"\[(\d+)\]")
 
 
 def _kind(fld: model.Field, type_name: str) -> str:
@@ -61,28 +62,9 @@ def _kind(fld: model.Field, type_name: str) -> str:
 
 
 def _bit_unit(off: int, fld: model.Field) -> Optional[Tuple[int, int, int]]:
-    """(offset, taille, bit) de l'unite de stockage d'un champ de bits.
-
-    Le modele donne l'octet du premier bit (off) et le bit dans cet octet. Les
-    compilateurs (MSVC, GCC, Clang, hors 'packed') rangent un champ de bits dans
-    une unite de la taille de son type, alignee sur cette taille : on retrouve
-    cette unite, et la position du champ en bits depuis son poids faible. Un champ
-    qui deborderait de l'unite alignee (struct 'packed') est decrit sur le plus
-    petit nombre d'octets (1, 2, 4 ou 8) qui le contient. None : plus de 64 bits.
-    """
-    size = fld.size or 4
-    total = off * 8 + (fld.bit_offset or 0)
-    width = fld.bit_width or 0
-    if size in (1, 2, 4, 8):
-        start = (total // (size * 8)) * size
-        bit = total - start * 8
-        if bit + width <= size * 8:
-            return start, size, bit
-    start, bit = total // 8, total % 8
-    for n in (1, 2, 4, 8):
-        if bit + width <= n * 8:
-            return start, n, bit
-    return None
+    """(offset, taille, bit) de l'unite de stockage d'un champ de bits, l'offset
+    etant relatif au canal : voir model.bit_storage_unit."""
+    return model.bit_storage_unit(off, fld.bit_offset, fld.bit_width, fld.size)
 
 
 def _unit(fld: model.Field) -> str:
@@ -135,9 +117,15 @@ class _Builder(object):
                     emit(c, idx, "%s.%s" % (path, name) if path else name, base)
                 return
             if fld.kind == model.ARRAY and fld.array_len:
+                # Tableau multidimensionnel : 'int m[3][4]' a pour element 'int [4]'.
+                # On l'aplatit en 12 int, sans quoi le lecteur verrait 3 « int » de
+                # 16 octets.
+                elem_type = fld.elem_type or ""
                 count = fld.array_len
+                for dim in _DIM_RE.findall(elem_type):
+                    count *= int(dim)
                 esize = (fld.size or 0) // count if count else 0
-                kind = _kind(fld, fld.elem_type or "")
+                kind = _kind(fld, _DIM_RE.sub("", elem_type).strip())
             else:
                 count, esize = 1, fld.size or 0
                 kind = _kind(fld, fld.type_name)
@@ -187,10 +175,19 @@ def select_types(structs: List[model.Struct], names: List[str]) -> List[model.Va
     """Structures retenues comme canaux : pour le mode reseau, ou un message
     transporte une struct entiere et non une variable globale. Le canal porte
     le nom court du type ("TelemetryBroadcast")."""
-    by_name = {}
+    by_name = {st.name: st for st in structs}
+    short = {}   # nom court -> noms qualifies
     for st in structs:
-        by_name[st.name] = st
-        by_name[st.name.split("::")[-1]] = st
+        short.setdefault(st.name.split("::")[-1], []).append(st.name)
+    for n, qualified in short.items():
+        if n not in by_name and len(qualified) == 1:
+            by_name[n] = by_name[qualified[0]]
+    # Deux types de meme nom court dans deux namespaces : prendre le dernier vu
+    # publierait silencieusement le mauvais layout.
+    ambiguous = [n for n in names if n not in by_name and len(short.get(n, ())) > 1]
+    if ambiguous:
+        raise ValueError("nom ambigu, preciser le namespace : %s" % "; ".join(
+            "%s (%s)" % (n, ", ".join(short[n])) for n in ambiguous))
     missing = [n for n in names if n not in by_name]
     if missing:
         raise ValueError("types introuvables dans les headers : %s" % ", ".join(missing))

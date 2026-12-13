@@ -161,8 +161,7 @@ def padding_spans(fields: List[Field], size: Optional[int]) -> List[Tuple[int, i
     """
     if size is None:
         return []
-    spans = sorted((f.offset, f.offset + f.size) for f in fields
-                   if not f.is_static and f.size is not None)
+    spans = sorted(_covered(f) for f in fields if not f.is_static and f.size is not None)
     holes = []
     cursor = 0
     for start, end in spans:
@@ -172,6 +171,48 @@ def padding_spans(fields: List[Field], size: Optional[int]) -> List[Tuple[int, i
     if cursor < size:
         holes.append((cursor, size))
     return holes
+
+
+def bit_storage_unit(byte_offset: int, bit_offset: Optional[int], bit_width: Optional[int],
+                     size: Optional[int]) -> Optional[Tuple[int, int, int]]:
+    """(offset, taille, bit) de l'unite de stockage d'un champ de bits.
+
+    Le modele donne l'octet du premier bit (byte_offset) et le bit dans cet octet.
+    Les compilateurs (MSVC, GCC, Clang, hors 'packed') rangent un champ de bits
+    dans une unite de la taille de son type, alignee sur cette taille : on
+    retrouve cette unite, et la position du champ en bits depuis son poids
+    faible. Un champ qui deborderait de l'unite alignee (struct 'packed') est
+    decrit sur le plus petit nombre d'octets (1, 2, 4 ou 8) qui le contient.
+    None : plus de 64 bits.
+    """
+    size = size or 4
+    total = byte_offset * 8 + (bit_offset or 0)
+    width = bit_width or 0
+    if size in (1, 2, 4, 8):
+        start = (total // (size * 8)) * size
+        bit = total - start * 8
+        if bit + width <= size * 8:
+            return start, size, bit
+    start, bit = total // 8, total % 8
+    for n in (1, 2, 4, 8):
+        if bit + width <= n * 8:
+            return start, n, bit
+    return None
+
+
+def _covered(f: "Field") -> Tuple[int, int]:
+    """[debut, fin) occupe par un membre, relatif au parent.
+
+    Un champ de bits occupe son unite de stockage, pas [offset, offset + sizeof) :
+    son offset est l'octet de son premier bit, qui peut etre au milieu de
+    l'unite ('char a; int b : 4;' sous gcc met b dans l'int a l'offset 0, bit 8).
+    Compter depuis cet octet deborderait sur le padding qui suit.
+    """
+    if f.is_bitfield:
+        unit = bit_storage_unit(f.offset, f.bit_offset, f.bit_width, f.size)
+        if unit is not None:
+            return unit[0], unit[0] + unit[1]
+    return f.offset, f.offset + f.size
 
 
 def matches_type(name: str, patterns: Sequence[str]) -> bool:

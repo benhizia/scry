@@ -683,9 +683,12 @@ class Introspector(object):
     def _same_layout(a: model.Struct, b: model.Struct) -> bool:
         if a.size != b.size or a.align != b.align:
             return False
-        fa = [(f.name, f.abs_offset, f.size) for f, _ in a.walk()]
-        fb = [(f.name, f.abs_offset, f.size) for f, _ in b.walk()]
-        return fa == fb
+        # Type et bits compris : un 'int x : 3' devenu 'unsigned x : 5' au meme
+        # offset change la lecture sans changer ni nom, ni offset, ni taille.
+        def sig(s):
+            return [(f.name, f.abs_offset, f.size, f.type_name, f.bit_offset, f.bit_width)
+                    for f, _ in s.walk()]
+        return sig(a) == sig(b)
 
     # -- selection des racines ----------------------------------------------
     def _root_classes(self, global_ns, header_full: str):

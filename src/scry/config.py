@@ -36,6 +36,8 @@ ENV_CONFIG = "SCRY_CONFIG"
 # Cache de parsing par defaut, relatif a la racine de la config ; valeurs qui le coupent.
 DEFAULT_CACHE = ".scry_cache/parse_cache.dat"
 CACHE_OFF = ("", "off", "non", "no", "none", "0", "false")
+TRUE_VALUES = ("1", "true", "yes", "on", "oui", "vrai")
+FALSE_VALUES = ("0", "false", "no", "off", "non", "faux")
 
 
 def _package_dir() -> Path:
@@ -104,8 +106,15 @@ class Config(object):
         return self._cp.get(section, key, fallback=default).strip()
 
     def get_bool(self, section: str, key: str, default: bool = False) -> bool:
-        raw = self.get(section, key, "true" if default else "false").lower()
-        return raw in ("1", "true", "yes", "on")
+        """true/false, yes/no, on/off, 1/0, et oui/non. Une valeur non reconnue
+        garde le defaut : une faute de frappe ne doit pas couper en silence une
+        option active par defaut (emit_abi_checks, comments...)."""
+        raw = self.get(section, key, "").strip().lower()
+        if raw in TRUE_VALUES:
+            return True
+        if raw in FALSE_VALUES:
+            return False
+        return default
 
     def get_int(self, section: str, key: str, default: int = 0) -> int:
         raw = self.get(section, key, "")
@@ -261,7 +270,9 @@ def load_config(path=None, force_reload: bool = False) -> Config:
     else:
         source = find_config()
 
-    cp = configparser.ConfigParser()
+    # Sans interpolation : un '%' dans une valeur (chemin %LOCALAPPDATA%, option de
+    # compilateur) ferait sinon lever InterpolationSyntaxError a la lecture.
+    cp = configparser.ConfigParser(interpolation=None)
     if source is not None:
         cp.read(source, encoding="utf-8")
         root = source.parent
