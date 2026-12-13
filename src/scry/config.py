@@ -87,6 +87,37 @@ def find_config() -> Optional[Path]:
     return None
 
 
+def split_flags(text: str, msvc: bool) -> List[str]:
+    """Options de compilation d'un profil ou de [castxml] cl_flags, en arguments.
+
+    str.split() cassait un '/I"C:\\Mes Docs\\inc"' en deux. Pour cl, la regle de
+    Windows : un guillemet ouvre ou ferme un groupe, ou qu'il soit dans le mot
+    (shlex, meme en mode non posix, ne groupe qu'en debut de mot), et les
+    antislashs restent (shlex en mode posix lirait 'C:\\a' comme 'C:a'). Les
+    guillemets sont retires : subprocess les remet au besoin. Pour g++ et
+    clang++, la regle du shell.
+    """
+    import shlex
+    if not text:
+        return []
+    if not msvc:
+        return shlex.split(text)
+    out, cur, quoted, started = [], [], False, False
+    for c in text:
+        if c == '"':
+            quoted, started = not quoted, True
+        elif c.isspace() and not quoted:
+            if started:
+                out.append("".join(cur))
+            cur, started = [], False
+        else:
+            cur.append(c)
+            started = True
+    if started:
+        out.append("".join(cur))
+    return out
+
+
 class Config(object):
     def __init__(self, parser_obj: configparser.ConfigParser, root: Path,
                  source: Optional[Path]):
@@ -201,6 +232,20 @@ class Config(object):
     @property
     def extra_cflags(self) -> str:
         return self.get("castxml", "extra_cflags", "")
+
+    @property
+    def char_unsigned(self) -> bool:
+        """'char' non signe sur la cible : -funsigned-char dans extra_cflags, /J
+        dans cl_flags, ou [castxml] char = unsigned (cible ARM sous Linux, ou
+        gcc et clang rendent char non signe par defaut, que rien ne signale).
+        Sinon signe, comme sur x86 et x64 et sous MSVC."""
+        explicit = self.get("castxml", "char", "").strip().lower()
+        if explicit in ("signed", "unsigned"):
+            return explicit == "unsigned"
+        flags = split_flags(self.extra_cflags, msvc=False) + split_flags(self.cl_flags, msvc=True)
+        if "-fsigned-char" in flags:
+            return False
+        return "-funsigned-char" in flags or "/J" in flags or "-J" in flags
 
     @property
     def max_depth(self) -> int:

@@ -87,6 +87,11 @@ L'extra `[ui]` ajoute ImGui, GLFW et PyOpenGL. La chaîne d'introspection et la
 génération fonctionnent sans, ce qui permet d'utiliser Scry en CI ou sur une
 machine sans OpenGL.
 
+Python : 3.9 à 3.13. L'IHM Python (`scry ui`) demande Python 3.12 au plus :
+pyimgui 2.0 ne compile pas sous 3.13, et l'extra `[ui]` s'y installe sans lui.
+Tout le reste, dont le visualiseur C++ natif (`scry viewer`), fonctionne sous
+3.13 ; la CI le vérifie.
+
 ---
 
 ## 2. Commandes
@@ -574,6 +579,14 @@ déchirée et il recommence. Aucun verrou, l'écrivain n'attend jamais. Vérifi�
 sous charge : producteur publiant sans pause, 300 lectures Python, aucune
 copie déchirée (`tests/test_shm.py`) ; même essai du chemin Win32, compilé
 avec mingw et exécuté sous wine.
+
+**Ordre mémoire : lecteur Python sur x86 et x64 seulement.** Le lecteur Python
+n'a aucune barrière : il compte sur l'ordre fort des processeurs x86 et x64.
+Sur ARM, une copie déchirée pourrait passer pour cohérente ; il le signale par
+un `RuntimeWarning` à l'ouverture. Le lecteur C++ (`scry::shm::Reader`, donc
+`scry viewer`) a ses barrières et convient partout. Des deux côtés, la copie de
+la charge est un `memcpy` non atomique : course de données au sens strict du
+standard C++, mais schéma seqlock courant.
 
 **Le producteur de démonstration** (`scry producer`) est généré depuis le
 modèle et inclut le header ABI : s'il compile, la charge a le layout annoncé.

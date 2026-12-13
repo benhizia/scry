@@ -62,6 +62,7 @@ import glob
 import hashlib
 import logging
 import os
+import struct as _struct
 import time
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -212,6 +213,11 @@ class Introspector(object):
         self._variables_of = {}  # type: Dict[str, List[model.Variable]]
         self.functions = []  # type: List[model.Function]
         self._functions_of = {}  # type: Dict[str, List[model.Function]]
+        # Taille d'un pointeur sur la cible : pygccxml ne la donne pas pour
+        # l'element d'un tableau ('int* p[2]' restait sans taille). Relevee sur
+        # le premier pointeur qui la porte ; d'ici la, celle de la cible
+        # configuree (x86 : 4), a defaut celle de l'hote, que castxml imite.
+        self._pointer_size = 4 if self.cfg.arch == "x86" else _struct.calcsize("P")
 
     # -- configuration ------------------------------------------------------
     def xml_config(self):
@@ -994,16 +1000,31 @@ class Introspector(object):
                 access_path="%s[0]" % fld.access_path,
             )
             self._describe_type(sub, item, depth + 1, seen)
+            # Un pointeur n'a pas de byte_size dans pygccxml hors d'une variable :
+            # 'int* p[2]' restait sans taille. L'element decrit, lui, la connait.
+            if fld.size is None and sub.size and length is not None:
+                fld.size = sub.size * length
             if sub.kind in model.AGGREGATES and sub.children:
                 fld.children = [sub]
             else:
                 fld.elem_type = sub.type_name
+            # Nature de l'element le plus interieur, et son enum le cas echeant :
+            # 'Mode m[3]' ne doit pas devenir un tableau d'int faute de la savoir.
+            fld.elem_kind = sub.elem_kind if sub.kind == model.ARRAY else sub.kind
+            if fld.elem_kind == model.ENUM:
+                fld.enum_items = list(sub.enum_items)
+                fld.enum_values = list(sub.enum_values)
+                fld.enum_type = sub.enum_type
             return
 
         # --- pointeur -------------------------------------------------------
         if declarations.is_pointer(t) or declarations.is_reference(t):
             fld.kind = model.POINTER
             fld.size = size or None
+            if fld.size:
+                self._pointer_size = fld.size
+            elif not declarations.is_reference(t):
+                fld.size = self._pointer_size
             # Classe pointee, sans y descendre : les bindings peuvent alors
             # rendre une vue typee sur l'objet pointe plutot qu'une adresse.
             pointee = declarations.remove_cv(declarations.remove_alias(

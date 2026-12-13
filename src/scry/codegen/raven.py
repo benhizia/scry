@@ -51,11 +51,12 @@ _UNIT_RE = re.compile(r"^\s*\[([^\]]+)\]")
 _DIM_RE = re.compile(r"\[(\d+)\]")
 
 
-def _kind(fld: model.Field, type_name: str) -> str:
+def _kind(fld: model.Field, type_name: str, char_unsigned: bool = False) -> str:
     """Nature RAVEN d'une feuille : bool, int, uint, float, enum, pointer, other.
 
     Un champ de bits prend la nature de son type declare (uint32_t mode : 3 est un
     uint) ; sa ligne 'bits' dit ou il se trouve dans son unite de stockage.
+    'char' seul a le signe de la cible (char_unsigned : voir Config.char_unsigned).
     """
     if fld.kind == model.ENUM:
         # Type sous-jacent non signe : nature uint, avec son enum. Un lecteur qui
@@ -68,9 +69,22 @@ def _kind(fld: model.Field, type_name: str) -> str:
         return "bool"
     if t in ("float", "double", "long double"):
         return "float"
+    if t == "char":
+        return "uint" if char_unsigned else "int"
     if "unsigned" in t or t.startswith("uint") or t in ("size_t", "char16_t", "char32_t"):
         return "uint"
     return "int"
+
+
+def _array_kind(fld: model.Field, char_unsigned: bool = False) -> str:
+    """Nature RAVEN des elements d'un tableau, d'apres elem_kind."""
+    if fld.elem_kind == model.ENUM:
+        return "uint" if fld.enum_unsigned else "enum"
+    if fld.elem_kind == model.POINTER:
+        return "pointer"
+    if fld.elem_kind in model.AGGREGATES or fld.elem_kind == model.ARRAY:
+        return "other"
+    return _kind(fld, _DIM_RE.sub("", fld.elem_type or "").strip(), char_unsigned)
 
 
 def _bit_unit(off: int, fld: model.Field) -> Optional[Tuple[int, int, int]]:
@@ -85,7 +99,8 @@ def _unit(fld: model.Field) -> str:
 
 
 class _Builder(object):
-    def __init__(self):
+    def __init__(self, char_unsigned: bool = False):
+        self.char_unsigned = char_unsigned
         self.enums = {}          # type: Dict[str, Tuple[int, List[Tuple[int, str]]]]
         self.lines = []          # type: List[str]
 
@@ -162,21 +177,35 @@ class _Builder(object):
                 child(c, -1, "", "", root.abs_offset, 0)
         return _resolve_paths(rows)
 
+    def single(self, var: model.Variable) -> List[str]:
+        """Canal fait d'une seule variable sans membres (scalaire, enum,
+        tableau) : une ligne, dont le chemin est le nom de la variable."""
+        rows = []
+
+        def add(fmt, args, cxx, full, depth, bits=None):
+            rows.append([fmt % args, cxx, full, depth, bits])
+
+        self._leaf(var.field, 0, -1, 0, var.name, var.name, 0, add)
+        return _resolve_paths(rows)
+
     def _leaf(self, fld, idx, parent, off, cxx, full, depth, add):
         if fld.kind == model.ARRAY and fld.array_len:
             # Tableau multidimensionnel : 'int m[3][4]' a pour element 'int [4]'.
             # On l'aplatit en 12 int, sans quoi le lecteur verrait 3 « int » de
-            # 16 octets.
-            elem_type = fld.elem_type or ""
-            count = fld.array_len
-            for dim in _DIM_RE.findall(elem_type):
-                count *= int(dim)
+            # 16 octets. La nature vient de l'element le plus interieur
+            # (elem_kind) : un tableau d'enums reste un tableau d'enums.
+            count = model.element_count(fld)
             esize = (fld.size or 0) // count if count else 0
-            kind = _kind(fld, _DIM_RE.sub("", elem_type).strip())
+            kind = _array_kind(fld, self.char_unsigned)
+            if kind == "other":
+                # Tableau de structures sans membres decrits (plusieurs
+                # dimensions) : un bloc d'octets, plutot que des « int » faux.
+                count, esize = 1, fld.size or 0
         else:
             count, esize = 1, fld.size or 0
-            kind = _kind(fld, fld.type_name)
-        enum = self.enum_id(fld) if fld.kind == model.ENUM and kind in ("enum", "uint") else -1
+            kind = _kind(fld, fld.type_name, self.char_unsigned)
+        enum = self.enum_id(fld) if fld.enum_items and kind in ("enum", "uint") \
+            and model.ENUM in (fld.kind, fld.elem_kind) else -1
         if fld.is_bitfield:
             unit = _bit_unit(off, fld)
             if unit is None or kind not in ("bool", "int", "uint", "enum"):
@@ -302,8 +331,8 @@ def select_types(structs: List[model.Struct], names: List[str]) -> List[model.Va
 ENDIANS = ("little", "big")
 
 
-def build(channels: List[model.Variable],
-          endian: str = "little") -> Tuple[str, List[Tuple[model.Variable, int]], int, int]:
+def build(channels: List[model.Variable], endian: str = "little",
+          char_unsigned: bool = False) -> Tuple[str, List[Tuple[model.Variable, int]], int, int]:
     """Texte du descripteur, offsets des canaux dans la trame, taille, schema.
 
     endian : l'ordre des octets des nombres DANS LE FLUX, que le header ne dit pas.
@@ -313,7 +342,7 @@ def build(channels: List[model.Variable],
     """
     if endian not in ENDIANS:
         raise ValueError("endian : little ou big attendu, recu %r" % endian)
-    b = _Builder()
+    b = _Builder(char_unsigned)
     body = []  # type: List[str]
     placed = []
     offset = 0
@@ -321,11 +350,7 @@ def build(channels: List[model.Variable],
         if var.field.size is None:
             raise ValueError("taille inconnue pour %s" % var.name)
         offset = (offset + FRAME_ALIGN - 1) // FRAME_ALIGN * FRAME_ALIGN
-        fields = b.fields(var.field) if var.field.children else [
-            "field 0 -1 %s 0 %d 1 %d %s %s" % (
-                _kind(var.field, var.field.type_name), var.field.size,
-                b.enum_id(var.field) if var.field.kind == model.ENUM else -1,
-                _unit(var.field), var.name)]
+        fields = b.fields(var.field) if var.field.children else b.single(var)
         n_fields = sum(1 for line in fields if line.startswith("field "))
         body.append("channel %d %d %d %d %s" % (cid, offset, var.field.size, n_fields, var.name))
         body.extend(fields)
@@ -404,7 +429,7 @@ def generate(variables: List[model.Variable], names: List[str], out_dir: str,
              desc_name: str, include_headers: List[str],
              structs: Optional[List[model.Struct]] = None,
              type_names: Optional[List[str]] = None,
-             endian: str = "little") -> List[str]:
+             endian: str = "little", char_unsigned: bool = False) -> List[str]:
     """Ecrit le .rvndesc, et la glue du simulateur s'il y a des variables.
 
     Sans type_names, les canaux sont les variables globales (toutes si 'names'
@@ -419,7 +444,7 @@ def generate(variables: List[model.Variable], names: List[str], out_dir: str,
     channels = globals_ + typed
     if not channels:
         raise ValueError("aucune variable globale ni aucun type a publier")
-    text, placed, frame_size, schema = build(channels, endian)
+    text, placed, frame_size, schema = build(channels, endian, char_unsigned)
     placed = [(v, off) for v, off in placed if v not in typed]
     os.makedirs(out_dir, exist_ok=True)
     desc_path = os.path.join(out_dir, desc_name + ".rvndesc")

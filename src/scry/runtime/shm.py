@@ -6,6 +6,15 @@ d'une instance. L'ecrivain encadre chaque copie d'un compteur de sequence,
 impair pendant l'ecriture (seqlock) : une copie est coherente si la sequence
 est paire et n'a pas change entre avant et apres.
 
+Ordre memoire. Ce lecteur Python n'a aucune barriere : il compte sur l'ordre
+fort des processeurs x86 et x64 (TSO), ou les lectures ne se doublent pas. Sur
+ARM ou une autre architecture a ordre faible, une copie dechiree pourrait
+passer pour coherente : le lecteur Python n'est garanti que sur x86 et x64, et
+le dit une fois a l'ouverture ailleurs (WEAK_ORDER_WARNING). Cote C++
+(scry_shm.h), les barrieres sont la ; la copie de la charge reste un memcpy
+non atomique, course de donnees au sens strict du standard mais schema
+seqlock courant, et sur toute architecture.
+
 ShmChannelSource est une MemorySource : l'IHM et 'scry watch' decodent ses
 octets par offset comme n'importe quel buffer. refresh() prend un nouvel
 instantane coherent ; read() lit toujours dans le dernier, pour que tous les
@@ -127,10 +136,31 @@ def snapshot(buf, header_size: int, payload_size: int, max_tries: int = 100):
     return 0, None
 
 
+_STRONG_ORDER = ("x86_64", "amd64", "x86", "i386", "i486", "i586", "i686")
+WEAK_ORDER_WARNING = ("lecteur Python du canal SHM sur %s : sans barriere memoire, "
+                      "il n'est garanti que sur x86 et x64 (ordre fort). Une copie "
+                      "dechiree peut passer inapercue ; preferer le visualiseur C++.")
+_warned = []
+
+
+def _warn_weak_order(machine: Optional[str] = None) -> bool:
+    """Avertit une fois par processus hors x86 et x64. Vrai si averti."""
+    import platform
+    import warnings
+    machine = (machine if machine is not None else platform.machine()).lower()
+    if machine in _STRONG_ORDER or _warned:
+        return False
+    _warned.append(machine)
+    warnings.warn(WEAK_ORDER_WARNING % (machine or "architecture inconnue"), RuntimeWarning,
+                  stacklevel=3)
+    return True
+
+
 class ShmChannelSource(MemorySource):
     """Canal Scry ouvert en lecture, decode comme un buffer."""
 
     def __init__(self, name: str):
+        _warn_weak_order()
         self.name = name
         self._shm = _Segment(name)
         info = parse_header(self._shm.buf)

@@ -218,7 +218,8 @@ def cmd_raven(args, cfg):
                for h in introspector.report.parsed]
     endian = args.endian or cfg.get("raven", "endian", "") or "little"
     for written in raven.generate(introspector.variables, names, out_dir, name, headers,
-                                  structs=structs, type_names=types, endian=endian):
+                                  structs=structs, type_names=types, endian=endian,
+                                  char_unsigned=cfg.char_unsigned):
         print("Ecrit : %s" % written)
     _print_report(introspector, args.verbose)
     return 1 if introspector.report.conflicts else 0
