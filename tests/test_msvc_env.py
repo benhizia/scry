@@ -175,3 +175,35 @@ def test_diagnostic_sans_visual_studio(tmp_path, monkeypatch, capsys):
     ini.write_text("", encoding="utf-8")
     assert msvc_env.main(load_config(ini)) == 1
     assert "[MSVC] vswhere.exe introuvable" in capsys.readouterr().out
+
+
+# -- revue de decembre 2026, point 6 -------------------------------------------
+def test_toolsets_tries_comme_des_versions(vs):
+    """14.100 vient apres 14.99 : trie comme des chaines, il passait avant."""
+    for version in ("14.99.0", "14.100.1"):
+        (vs / "VC" / "Tools" / "MSVC" / version).mkdir()
+    assert msvc_env.find_toolset(vs) == "14.100.1"
+    (vs / "VC" / "Tools" / "MSVC" / "14.9.1").mkdir()
+    assert msvc_env.find_toolset(vs, "14.9") == "14.99.0"
+
+
+@pytest.mark.parametrize("arch, host, script", [
+    ("x64", "Hostx64", "vcvars64.bat"),
+    ("x86", "Hostx64", "vcvars32.bat"),
+    ("arm64", "Hostx64", "vcvarsamd64_arm64.bat"),
+    ("arm64", "Hostarm64", "vcvarsarm64.bat"),
+    ("x64", "Hostx86", "vcvarsx86_amd64.bat"),
+])
+def test_script_vcvars_selon_cible_et_hote(arch, host, script):
+    assert msvc_env.vcvars_script(arch, host) == script
+
+
+def test_arch_inconnue_refusee():
+    with pytest.raises(msvc_env.MsvcNotFound, match="arch"):
+        msvc_env.vcvars_script("mips")
+
+
+def test_arm64_ne_charge_plus_vcvars32(vs, monkeypatch):
+    monkeypatch.setattr(msvc_env, "_VCVARS_APPLIED", {})
+    with pytest.raises(msvc_env.MsvcNotFound, match="vcvarsamd64_arm64.bat"):
+        msvc_env.apply_vcvars(vs, "arm64")

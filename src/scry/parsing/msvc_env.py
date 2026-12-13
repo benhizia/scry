@@ -60,11 +60,21 @@ def find_vs_root() -> Path:
     return Path(out.splitlines()[0])
 
 
+def _version_key(name: str):
+    """Cle de tri d'un toolset : '14.100.1' passe apres '14.99.0'. Trie comme des
+    chaines, un futur 14.100 passait avant 14.99. Un nom non numerique va en tete."""
+    parts = name.split(".")
+    if all(p.isdigit() for p in parts):
+        return (1, tuple(int(p) for p in parts))
+    return (0, (name,))
+
+
 def find_toolset(vs_root: Path, pinned: str = "") -> str:
     tools = vs_root / "VC" / "Tools" / "MSVC"
 
     if pinned:
-        matches = sorted(p.name for p in tools.iterdir() if p.name.startswith(pinned))
+        matches = sorted((p.name for p in tools.iterdir() if p.name.startswith(pinned)),
+                         key=_version_key)
         if not matches:
             raise MsvcNotFound(
                 "Toolset %s absent. Disponibles : %s"
@@ -76,7 +86,7 @@ def find_toolset(vs_root: Path, pinned: str = "") -> str:
     if default_file.is_file():
         return default_file.read_text(encoding="utf-8").strip()
 
-    versions = sorted(p.name for p in tools.iterdir())
+    versions = sorted((p.name for p in tools.iterdir()), key=_version_key)
     if not versions:
         raise MsvcNotFound("Aucun toolset sous %s" % tools)
     return versions[-1]
@@ -95,7 +105,7 @@ def prepare_cl(cfg: Config) -> Path:
     vs_root = find_vs_root()
     toolset = find_toolset(vs_root, cfg.toolset)
     cl = find_cl(vs_root, toolset, cfg.host, cfg.arch)
-    apply_vcvars(vs_root, cfg.arch, cfg.toolset)
+    apply_vcvars(vs_root, cfg.arch, cfg.toolset, cfg.host)
     return cl
 
 
@@ -144,7 +154,26 @@ def find_castxml(cfg: Config) -> Path:
 _VCVARS_APPLIED = {}
 
 
-def apply_vcvars(vs_root: Path, arch: str = "x64", toolset: str = "") -> dict:
+def vcvars_script(arch: str = "x64", host: str = "Hostx64") -> str:
+    """Script vcvars de la cible 'arch' depuis l'hote 'host' (dossiers de cl.exe).
+
+    arm64 chargeait vcvars32.bat, donc les bibliotheques x86. Sur un hote x64,
+    une cible arm64 passe par l'outil croise vcvarsamd64_arm64.bat ; sur un hote
+    arm64, par vcvarsarm64.bat.
+    """
+    host_arch = host[4:].lower() if host.lower().startswith("host") else host.lower()
+    arch = arch.lower()
+    if arch == "x64":
+        return "vcvars64.bat" if host_arch in ("x64", "") else "vcvars%s_amd64.bat" % host_arch
+    if arch == "arm64":
+        return "vcvarsarm64.bat" if host_arch == "arm64" else "vcvarsamd64_arm64.bat"
+    if arch == "x86":
+        return "vcvars32.bat"
+    raise MsvcNotFound("[castxml] arch : x64, x86 ou arm64 attendu, recu %r" % arch)
+
+
+def apply_vcvars(vs_root: Path, arch: str = "x64", toolset: str = "",
+                 host: str = "Hostx64") -> dict:
     """Charge vcvars dans os.environ. Retourne les variables ajoutees ou modifiees.
 
     Memorise par (script, toolset) : chaque execution de vcvars ajoute ses
@@ -153,7 +182,7 @@ def apply_vcvars(vs_root: Path, arch: str = "x64", toolset: str = "") -> dict:
     plusieurs profils), l'environnement finit par depasser la limite de
     Windows, et plus aucun sous-processus ne demarre.
     """
-    name = "vcvars64.bat" if arch == "x64" else "vcvars32.bat"
+    name = vcvars_script(arch, host)
     vcvars = vs_root / "VC" / "Auxiliary" / "Build" / name
     if not vcvars.is_file():
         raise MsvcNotFound("Script introuvable : %s" % vcvars)
@@ -233,7 +262,7 @@ def build_castxml_config(cfg: Optional[Config] = None, **overrides):
     cl = find_cl(vs_root, toolset, cfg.host, cfg.arch)
     castxml = find_castxml(cfg)
 
-    apply_vcvars(vs_root, cfg.arch, cfg.toolset)
+    apply_vcvars(vs_root, cfg.arch, cfg.toolset, cfg.host)
 
     config = dict(
         xml_generator="castxml",
@@ -275,7 +304,7 @@ def main(cfg=None) -> int:
     try:
         castxml, origin = locate_castxml(cfg)
         print("castxml       : %s  (%s)" % (castxml, origin))
-        changed = apply_vcvars(vs_root, cfg.arch, cfg.toolset)
+        changed = apply_vcvars(vs_root, cfg.arch, cfg.toolset, cfg.host)
     except MsvcNotFound as exc:
         print("[erreur] %s" % exc)
         return 1
