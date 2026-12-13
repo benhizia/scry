@@ -87,6 +87,11 @@ L'extra `[ui]` ajoute ImGui, GLFW et PyOpenGL. La chaîne d'introspection et la
 génération fonctionnent sans, ce qui permet d'utiliser Scry en CI ou sur une
 machine sans OpenGL.
 
+Python : 3.9 à 3.13. L'IHM Python (`scry ui`) demande Python 3.12 au plus :
+pyimgui 2.0 ne compile pas sous 3.13, et l'extra `[ui]` s'y installe sans lui.
+Tout le reste, dont le visualiseur C++ natif (`scry viewer`), fonctionne sous
+3.13 ; la CI le vérifie.
+
 ---
 
 ## 2. Commandes
