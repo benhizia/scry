@@ -105,7 +105,7 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
         raw = source.read(field.abs_offset, field.size)
         if raw is None:
             return None
-        value = int.from_bytes(raw, "little", signed=True)
+        value = int.from_bytes(raw, "little", signed=not field.enum_unsigned)
         # Valeurs reelles de l'enum, pas un index : 'Fast = 10' se lit Fast.
         name = model.enum_name(field, value)
         return "%s (%d)" % (name, value) if name is not None else str(value)

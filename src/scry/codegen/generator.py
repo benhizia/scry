@@ -59,6 +59,7 @@ def field_context(fld: model.Field) -> Dict:
         "qualified_type": fld.qualified_type,
         "enum_type": fld.enum_type,
         "enum_cases": model.enum_cases(fld) if fld.kind == model.ENUM else [],
+        "enum_unsigned": fld.enum_unsigned,
     }
     # Lignes du tree-table : membres et trous de padding, dans l'ordre des
     # offsets, comme dans l'IHM Python.

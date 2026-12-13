@@ -96,6 +96,21 @@ class Field:
         return not self.children
 
     @property
+    def enum_unsigned(self) -> bool:
+        """Enum a type sous-jacent non signe : X = 200 sur un uint8_t se lit 200.
+
+        castxml, dans le format que lit pygccxml, ne donne pas le type
+        sous-jacent. Mais une valeur declaree qui ne tient qu'en non signe sur
+        la taille de l'enum ('enum class E : uint8_t { X = 200 }') ne laisse
+        aucun doute. Sinon, toutes les valeurs declarees se lisent de meme en
+        signe ou non : on garde le signe, comme avant.
+        """
+        if self.kind != ENUM or not self.enum_items:
+            return False
+        bits = 8 * (self.size or 4)
+        return any(value >= 1 << (bits - 1) for _, value in self.enum_items)
+
+    @property
     def is_bitfield(self) -> bool:
         return self.bit_width is not None
 
@@ -138,6 +153,7 @@ class Field:
             "enum_values": list(self.enum_values),
             "enum_items": [[name, value] for name, value in self.enum_items],
             "enum_type": self.enum_type,
+            "enum_unsigned": self.enum_unsigned,
             "is_static": self.is_static,
             "is_anonymous": self.is_anonymous,
             "is_const": self.is_const,
@@ -272,10 +288,11 @@ def layout_items(fields: List[Field], size: Optional[int], with_holes: bool = Tr
 
 
 def enum_cases(fld: Field) -> List[Tuple[int, str]]:
-    """(valeur, nom) d'une enum, valeur ramenee en signe sur la taille du champ.
+    """(valeur, nom) d'une enum, valeur ramenee au signe de son type sous-jacent.
 
     C'est ainsi que la memoire est lue, en Python comme en C++ : une valeur
-    0xFF sur un octet se lit -1. Les alias de meme valeur sont ecartes, sinon
+    0xFF sur un octet se lit -1 pour un type signe, 255 pour un type non signe
+    ('enum class E : uint8_t'). Les alias de meme valeur sont ecartes, sinon
     un switch C++ aurait deux cas identiques. Sans valeurs connues, on retombe
     sur les noms seuls, numerotes a partir de 0.
     """
@@ -283,7 +300,8 @@ def enum_cases(fld: Field) -> List[Tuple[int, str]]:
     items = fld.enum_items or [(name, i) for i, name in enumerate(fld.enum_values)]
     out, seen = [], set()
     for name, value in items:
-        if value >= 1 << (bits - 1):
+        value &= (1 << bits) - 1
+        if not fld.enum_unsigned and value >= 1 << (bits - 1):
             value -= 1 << bits
         if value in seen:
             continue
@@ -293,7 +311,7 @@ def enum_cases(fld: Field) -> List[Tuple[int, str]]:
 
 
 def enum_name(fld: Field, value: int) -> Optional[str]:
-    """Nom de l'enumerateur pour une valeur lue en signe, ou None."""
+    """Nom de l'enumerateur pour une valeur lue comme le fait read_enum, ou None."""
     return dict(enum_cases(fld)).get(value)
 
 

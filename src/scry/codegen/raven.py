@@ -26,6 +26,16 @@ par des espaces, le dernier champ texte pouvant en contenir :
 
 Les champs d'un canal suivent sa ligne 'channel', en ordre prefixe : un parent
 precede toujours ses enfants. L'offset est relatif au debut du canal.
+
+Chemins : jamais vides, sans espace, uniques dans le canal. Un membre s'ecrit
+comme en C++ ('pos.x'), a travers les unions et structs anonymes et les classes
+de base. Ces noeuds sans nom ont un segment synthetique : '<union@8>',
+'<struct@8>' (8 : offset dans le canal) et '<base:ns::Base>'. Un membre de base
+masque par un membre de meme nom garde le chemin qui passe par sa base
+('<base:Base1>.a').
+
+Une enum dont le type sous-jacent est non signe a la nature 'uint' et porte son
+enum : X = 200 sur un uint8_t se lit 200, et non -56.
 """
 
 import os
@@ -48,7 +58,9 @@ def _kind(fld: model.Field, type_name: str) -> str:
     uint) ; sa ligne 'bits' dit ou il se trouve dans son unite de stockage.
     """
     if fld.kind == model.ENUM:
-        return "enum"
+        # Type sous-jacent non signe : nature uint, avec son enum. Un lecteur qui
+        # ne connait pas cette forme affiche au pire le nombre, juste.
+        return "uint" if fld.enum_unsigned else "enum"
     if fld.kind == model.POINTER:
         return "pointer"
     t = type_name.replace("::", " ").replace("std ", "").strip()
@@ -84,70 +96,155 @@ class _Builder(object):
         return self.enums[key][0]
 
     def fields(self, root: model.Field) -> List[str]:
-        out = []  # type: List[str]
+        """Lignes 'field' (et 'bits') d'un canal, chemins compris.
+
+        Chaque champ a deux chemins possibles :
+        - le chemin C++ ('pos.x'), qui traverse sans les nommer les unions et
+          structs anonymes et les classes de base, comme le fait le langage ;
+        - le chemin complet, ou chaque noeud traverse a un segment
+          ('<base:Base1>.a').
+        Le chemin C++ est retenu tant qu'il est unique dans le canal. Un membre
+        de base masque par un membre de la classe derivee (ou deux bases qui
+        ont un membre de meme nom) garde son chemin complet ; celui qui gagne
+        la recherche de nom C++ (le moins profond en bases) garde le chemin C++.
+        """
+        rows = []   # type: List[list]  # [ligne sans chemin, cxx, complet, profondeur, bits]
         next_idx = [0]  # indice du prochain champ : une ligne 'bits' n'en est pas un
 
-        def emit(fld, parent, path, base):
+        def add(fmt, args, cxx, full, depth, bits=None):
+            rows.append([fmt % args, cxx, full, depth, bits])
+
+        def emit(fld, parent, cxx, full, base, depth, inner_cxx):
+            """Ecrit le champ et ses enfants. inner_cxx : le chemin C++ que ses
+            enfants prolongent, celui du parent pour un noeud transparent."""
             idx = next_idx[0]
             next_idx[0] += 1
             off = fld.abs_offset - base
-            if fld.children:
-                kind = "struct"
-                out.append("field %d %d struct %d %d 1 -1 - %s"
-                           % (idx, parent, off, fld.size or 0, path))
-                # Tableau de structures : chaque element devient un champ a
-                # part entiere, a son propre offset. Le modele ne decrit que
-                # l'element 0 ; on le remet une fois par element en decalant la
-                # base, ce qui decale du meme coup tous ses membres.
-                #
-                # Sans cela, seul le premier element serait enregistrable,
-                # observable et tracable : le descripteur n'aurait decrit que
-                # legs[0], et legs[1..3] n'auraient existe nulle part.
-                if (fld.kind == model.ARRAY and fld.array_len and fld.size
-                        and len(fld.children) == 1):
-                    elem = fld.children[0]
-                    esize = fld.size // fld.array_len
-                    for i in range(fld.array_len):
-                        emit(elem, idx, "%s[%d]" % (path, i), base - i * esize)
-                    return
-                for c in fld.children:
-                    if c.is_static or c.kind == model.FUNCTION:
-                        continue
-                    name = c.name or "<anonyme>"
-                    emit(c, idx, "%s.%s" % (path, name) if path else name, base)
+            if not fld.children:
+                self._leaf(fld, idx, parent, off, cxx, full, depth, add)
                 return
-            if fld.kind == model.ARRAY and fld.array_len:
-                # Tableau multidimensionnel : 'int m[3][4]' a pour element 'int [4]'.
-                # On l'aplatit en 12 int, sans quoi le lecteur verrait 3 « int » de
-                # 16 octets.
-                elem_type = fld.elem_type or ""
-                count = fld.array_len
-                for dim in _DIM_RE.findall(elem_type):
-                    count *= int(dim)
-                esize = (fld.size or 0) // count if count else 0
-                kind = _kind(fld, _DIM_RE.sub("", elem_type).strip())
+            add("field %d %d struct %d %d 1 -1 -", (idx, parent, off, fld.size or 0),
+                cxx, full, depth)
+            # Tableau de structures : chaque element devient un champ a part
+            # entiere, a son propre offset. Le modele ne decrit que l'element 0 ;
+            # on le remet une fois par element en decalant la base, ce qui decale
+            # du meme coup tous ses membres.
+            #
+            # Sans cela, seul le premier element serait enregistrable, observable
+            # et tracable : le descripteur n'aurait decrit que legs[0], et
+            # legs[1..3] n'auraient existe nulle part.
+            if (fld.kind == model.ARRAY and fld.array_len and fld.size
+                    and len(fld.children) == 1):
+                elem = fld.children[0]
+                esize = fld.size // fld.array_len
+                for i in range(fld.array_len):
+                    e_cxx, e_full = "%s[%d]" % (cxx, i), "%s[%d]" % (full, i)
+                    emit(elem, idx, e_cxx, e_full, base - i * esize, depth, e_cxx)
+                return
+            for c in fld.children:
+                if not c.is_static and c.kind != model.FUNCTION:
+                    child(c, idx, inner_cxx, full, base, depth)
+
+        def child(c, parent, prefix_cxx, prefix_full, base, depth):
+            seg = _segment(c, c.abs_offset - base)
+            full = _join(prefix_full, seg)
+            if _transparent(c):
+                # Le noeud n'a pas de nom C++ : son chemin est le chemin complet,
+                # et ses membres s'ecrivent comme ceux de son parent.
+                emit(c, parent, full, full, base,
+                     depth + (1 if c.kind == model.BASE else 0), prefix_cxx)
             else:
-                count, esize = 1, fld.size or 0
-                kind = _kind(fld, fld.type_name)
-            enum = self.enum_id(fld) if kind == "enum" else -1
-            if fld.is_bitfield:
-                unit = _bit_unit(off, fld)
-                if unit is None or kind not in ("bool", "int", "uint", "enum"):
-                    out.append("field %d %d other %d %d 1 -1 - %s"
-                               % (idx, parent, off, max(1, (fld.bit_width + 7) // 8), path))
-                    return
-                uoff, usize, ubit = unit
-                out.append("field %d %d %s %d %d 1 %d %s %s"
-                           % (idx, parent, kind, uoff, usize, enum, _unit(fld), path))
-                out.append("bits %d %d" % (ubit, fld.bit_width))
-                return
-            out.append("field %d %d %s %d %d %d %d %s %s"
-                       % (idx, parent, kind, off, esize, count, enum, _unit(fld), path))
+                cxx = _join(prefix_cxx, seg)
+                emit(c, parent, cxx, full, base, depth, cxx)
 
         for c in root.children:
             if not c.is_static and c.kind != model.FUNCTION:
-                emit(c, -1, c.name, root.abs_offset)
-        return out
+                child(c, -1, "", "", root.abs_offset, 0)
+        return _resolve_paths(rows)
+
+    def _leaf(self, fld, idx, parent, off, cxx, full, depth, add):
+        if fld.kind == model.ARRAY and fld.array_len:
+            # Tableau multidimensionnel : 'int m[3][4]' a pour element 'int [4]'.
+            # On l'aplatit en 12 int, sans quoi le lecteur verrait 3 « int » de
+            # 16 octets.
+            elem_type = fld.elem_type or ""
+            count = fld.array_len
+            for dim in _DIM_RE.findall(elem_type):
+                count *= int(dim)
+            esize = (fld.size or 0) // count if count else 0
+            kind = _kind(fld, _DIM_RE.sub("", elem_type).strip())
+        else:
+            count, esize = 1, fld.size or 0
+            kind = _kind(fld, fld.type_name)
+        enum = self.enum_id(fld) if fld.kind == model.ENUM and kind in ("enum", "uint") else -1
+        if fld.is_bitfield:
+            unit = _bit_unit(off, fld)
+            if unit is None or kind not in ("bool", "int", "uint", "enum"):
+                add("field %d %d other %d %d 1 -1 -",
+                    (idx, parent, off, max(1, (fld.bit_width + 7) // 8)), cxx, full, depth)
+                return
+            uoff, usize, ubit = unit
+            add("field %d %d %s %d %d 1 %d %s",
+                (idx, parent, kind, uoff, usize, enum, _unit(fld)), cxx, full, depth,
+                "bits %d %d" % (ubit, fld.bit_width))
+            return
+        add("field %d %d %s %d %d %d %d %s",
+            (idx, parent, kind, off, esize, count, enum, _unit(fld)), cxx, full, depth)
+
+
+def _transparent(fld: model.Field) -> bool:
+    """Noeud sans nom C++ : ses membres s'atteignent comme ceux de son parent."""
+    return fld.kind == model.BASE or not fld.name
+
+
+def _join(prefix: str, seg: str) -> str:
+    return "%s.%s" % (prefix, seg) if prefix else seg
+
+
+def _segment(fld: model.Field, off: int) -> str:
+    """Segment de chemin d'un champ : son nom, ou un nom synthetique stable,
+    non vide et sans espace pour un noeud qui n'en a pas.
+
+    - classe de base : '<base:ns::Base>' (le type, espaces retires : un template
+      'Foo<int, 3>' donne '<base:Foo<int,3>>') ;
+    - union ou struct anonyme : '<union@8>', '<struct@8>', 8 etant son offset
+      dans le canal, ce qui distingue deux unions anonymes d'un meme parent.
+    """
+    if fld.kind == model.BASE:
+        name = (fld.qualified_type or fld.type_name or "?").lstrip(":")
+        return "<base:%s>" % re.sub(r"\s+", "", name).replace(".", "_")
+    if not fld.name:
+        return "<%s@%d>" % ("union" if fld.kind == model.UNION else "struct", off)
+    return fld.name
+
+
+def _resolve_paths(rows) -> List[str]:
+    """Choisit le chemin de chaque ligne (voir _Builder.fields) et les ecrit."""
+    by_cxx = {}  # type: Dict[str, List[int]]
+    for i, r in enumerate(rows):
+        by_cxx.setdefault(r[1], []).append(i)
+    paths = []
+    for i, r in enumerate(rows):
+        group = by_cxx[r[1]]
+        if len(group) == 1:
+            paths.append(r[1])
+            continue
+        depths = sorted(rows[j][3] for j in group)
+        winner = depths[0] < depths[1] and r[3] == depths[0]
+        paths.append(r[1] if winner else r[2])
+    # Dernier recours, si deux chemins complets coincident encore (deux unions
+    # anonymes au meme offset dans une union anonyme) : suffixe '#2', '#3'...
+    seen = {}  # type: Dict[str, int]
+    out = []
+    for r, path in zip(rows, paths):
+        n = seen.get(path, 0) + 1
+        seen[path] = n
+        if n > 1:
+            path = "%s#%d" % (path, n)
+        out.append("%s %s" % (r[0], path))
+        if r[4]:
+            out.append(r[4])
+    return out
 
 
 def _fnv1a64(text: str) -> int:
