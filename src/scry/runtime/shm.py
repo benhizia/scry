@@ -98,6 +98,9 @@ def parse_header(buf) -> dict:
         raise ShmError("Ce segment n'est pas un canal Scry (magic 0x%08X)." % magic)
     if version != VERSION:
         raise ShmError("Version de protocole %d non geree (attendue %d)." % (version, VERSION))
+    if header_size < HEADER_SIZE:
+        # La charge chevaucherait l'en-tete : la sequence serait lue comme une donnee.
+        raise ShmError("En-tete de %d octets annonce, %d au minimum." % (header_size, HEADER_SIZE))
     raw = bytes(buf[TYPE_NAME_OFFSET:TYPE_NAME_OFFSET + TYPE_NAME_SIZE])
     return {
         "header_size": header_size,

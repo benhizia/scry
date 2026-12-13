@@ -11,6 +11,7 @@ ce qui a change, chemin par chemin.
 """
 
 import copy
+import math
 from typing import Any, List
 
 
@@ -41,12 +42,14 @@ def diff(before, after, path: str = "", tol: float = 0.0) -> List[str]:
         return out
     if isinstance(before, list) and isinstance(after, list):
         if len(before) != len(after):
-            out.append("%s : %d elements -> %d" % (path, len(before), len(after)))
+            out.append("%s : %d elements -> %d" % (path or "valeur", len(before), len(after)))
         for i, (a, b) in enumerate(zip(before, after)):
             out.extend(diff(a, b, "%s[%d]" % (path, i), tol))
         return out
-    if isinstance(before, float) and isinstance(after, float) and abs(before - after) <= tol:
-        return out
+    if isinstance(before, float) and isinstance(after, float):
+        # NaN != NaN : sans ce cas, un NaN stable serait signale a chaque diff.
+        if abs(before - after) <= tol or (math.isnan(before) and math.isnan(after)):
+            return out
     if before != after:
         out.append("%s : %r -> %r" % (path or "valeur", before, after))
     return out
