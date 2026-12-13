@@ -173,6 +173,11 @@ Comparaison d'ABI entre deux livraisons d'un header : `scry diff`, voir
 
 Descripteurs pour Vigie : `scry raven` écrit le `.rvndesc` (canaux, champs,
 champs de bits, énumérations, unités, endianness), que Vigie lit sans headers.
+Chaque chemin de champ est non vide et unique dans son canal : un membre s'écrit
+comme en C++ (`pos.x`), et les nœuds sans nom reçoivent un segment synthétique
+(`<union@8>`, `<struct@8>`, `<base:ns::Base>`). Une enum à type sous-jacent non
+signé a la nature `uint` et porte son enum. Le format complet est dans la
+docstring de `src/scry/codegen/raven.py`.
 
 CI (`.github/workflows/ci.yml`) : lint et suite complète sous Linux (g++) et
 Windows (cl), avec le vrai castxml, à chaque PR.

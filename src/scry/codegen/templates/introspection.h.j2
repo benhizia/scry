@@ -204,6 +204,22 @@ detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}", {
 ImGui::Text("%llu", read_bits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}));
 {% elif f.kind == 'pointer' %}
 ImGui::Text("0x%016llX", static_cast<unsigned long long>(read_at<std::uintptr_t>({{ base }}, {{ f.offset }})));
+{% elif f.kind == 'enum' and f.enum_unsigned %}
+{
+    // Type sous-jacent non signe : X = 200 sur un uint8_t reste 200.
+    const unsigned long long v = read_bits({{ base }}, {{ f.offset }}, {{ f.size or 4 }}, 0u, {{ 8 * (f.size or 4) }}u);
+    const char* name = nullptr;
+    switch (v) {
+{% for value, label in f.enum_cases %}
+    case {{ value }}ULL: name = "{{ label | cstr }}"; break;
+{% endfor %}
+    default: break;
+    }
+    if (name != nullptr)
+        ImGui::Text("%s (%llu)", name, v);
+    else
+        ImGui::Text("%llu", v);
+}
 {% elif f.kind == 'enum' %}
 {
     const long long v = read_sint({{ base }}, {{ f.offset }}, {{ f.size or 4 }});

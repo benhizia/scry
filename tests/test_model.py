@@ -198,8 +198,12 @@ def test_layout_hash_stable_et_sensible_au_layout():
 def test_enum_cases_valeurs_reelles_signees_sans_alias():
     fld = f("e", 0, 1, kind=model.ENUM,
             enum_items=[("A", 1), ("B", 4), ("Alias", 4), ("Max", 255)])
-    assert model.enum_cases(fld) == [(1, "A"), (4, "B"), (-1, "Max")]
-    assert model.enum_name(fld, -1) == "Max"
+    # Max = 255 sur un octet : type sous-jacent non signe, 255 se lit 255 (revue de
+    # decembre 2026 : il se lisait -1, coherent mais trompeur).
+    assert model.enum_cases(fld) == [(1, "A"), (4, "B"), (255, "Max")]
+    assert model.enum_name(fld, 255) == "Max"
+    signee = f("s", 0, 1, kind=model.ENUM, enum_items=[("Moins", -1), ("Un", 1)])
+    assert model.enum_cases(signee) == [(-1, "Moins"), (1, "Un")]
     assert model.enum_name(fld, 2) is None
     # Sans valeurs connues : les noms seuls, numerotes a partir de 0.
     assert model.enum_name(f("g", 0, 4, kind=model.ENUM, enum_values=["X", "Y"]), 1) == "Y"
