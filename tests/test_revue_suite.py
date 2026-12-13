@@ -251,3 +251,15 @@ def test_char_du_rvndesc_suit_la_cible():
     assert signe["c"][3] == "int" and non_signe["c"][3] == "uint"
     assert signe["s"][3] == non_signe["s"][3] == "int"       # signed char : toujours signe
     assert signe["t"][3] == "int" and non_signe["t"][3] == "uint"
+
+
+# ---------------------------------------------------------------------------
+# Point 4 : lecteur Python du seqlock garanti sur x86 et x64 seulement
+# ---------------------------------------------------------------------------
+def test_avertissement_hors_x86(monkeypatch):
+    from scry.runtime import shm
+    monkeypatch.setattr(shm, "_warned", [])
+    assert not shm._warn_weak_order("x86_64") and not shm._warn_weak_order("AMD64")
+    with pytest.warns(RuntimeWarning, match="x86 et x64"):
+        assert shm._warn_weak_order("aarch64")
+    assert not shm._warn_weak_order("armv7l")      # une seule fois par processus

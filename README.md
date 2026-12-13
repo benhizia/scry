@@ -580,6 +580,14 @@ sous charge : producteur publiant sans pause, 300 lectures Python, aucune
 copie déchirée (`tests/test_shm.py`) ; même essai du chemin Win32, compilé
 avec mingw et exécuté sous wine.
 
+**Ordre mémoire : lecteur Python sur x86 et x64 seulement.** Le lecteur Python
+n'a aucune barrière : il compte sur l'ordre fort des processeurs x86 et x64.
+Sur ARM, une copie déchirée pourrait passer pour cohérente ; il le signale par
+un `RuntimeWarning` à l'ouverture. Le lecteur C++ (`scry::shm::Reader`, donc
+`scry viewer`) a ses barrières et convient partout. Des deux côtés, la copie de
+la charge est un `memcpy` non atomique : course de données au sens strict du
+standard C++, mais schéma seqlock courant.
+
 **Le producteur de démonstration** (`scry producer`) est généré depuis le
 modèle et inclut le header ABI : s'il compile, la charge a le layout annoncé.
 Il publie le motif de démo décalé à chaque tick, `(i * 7 + 3 + tick) % 251` :
