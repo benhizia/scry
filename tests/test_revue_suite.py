@@ -213,3 +213,41 @@ def test_commande_verify_garde_le_chemin_entier(tmp_path):
     assert "/IC:\\Mes Docs" in cmd
     cmd = verify.gnu_compile_command("g++", cfg, "-I'/a b'", [], "x.cpp")
     assert "-I/a b" in cmd
+
+
+# ---------------------------------------------------------------------------
+# Point 10 : 'char' selon la cible
+# ---------------------------------------------------------------------------
+def _castxml_cfg(tmp_path, body):
+    ini = tmp_path / "scry.ini"
+    ini.write_text("[castxml]\n" + body, encoding="utf-8")
+    return load_config(str(ini))
+
+
+@pytest.mark.parametrize("body, attendu", [
+    ("", False),
+    ("extra_cflags = -Wall -funsigned-char\n", True),
+    ("cl_flags = /O2 /J\n", True),
+    ("char = unsigned\n", True),
+    ("char = signed\nextra_cflags = -funsigned-char\n", False),
+    ("extra_cflags = -funsigned-char -fsigned-char\n", False),
+])
+def test_signe_de_char_selon_la_configuration(tmp_path, body, attendu):
+    assert _castxml_cfg(tmp_path, body).char_unsigned is attendu
+
+
+def _char_var(name, type_name, size, **kw):
+    return model.Variable(name=name, qualified_name=name, field=model.Field(
+        name=name, type_name=type_name, size=size, **kw))
+
+
+def test_char_du_rvndesc_suit_la_cible():
+    c = _char_var("c", "char", 1, kind=model.FUNDAMENTAL)
+    s = _char_var("s", "signed char", 1, kind=model.FUNDAMENTAL)
+    t = _char_var("t", "char [4]", 4, kind=model.ARRAY, array_len=4, elem_type="char",
+                  elem_kind=model.FUNDAMENTAL)
+    signe = _fields(raven.build([c, s, t])[0])
+    non_signe = _fields(raven.build([c, s, t], char_unsigned=True)[0])
+    assert signe["c"][3] == "int" and non_signe["c"][3] == "uint"
+    assert signe["s"][3] == non_signe["s"][3] == "int"       # signed char : toujours signe
+    assert signe["t"][3] == "int" and non_signe["t"][3] == "uint"

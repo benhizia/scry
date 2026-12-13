@@ -234,6 +234,20 @@ class Config(object):
         return self.get("castxml", "extra_cflags", "")
 
     @property
+    def char_unsigned(self) -> bool:
+        """'char' non signe sur la cible : -funsigned-char dans extra_cflags, /J
+        dans cl_flags, ou [castxml] char = unsigned (cible ARM sous Linux, ou
+        gcc et clang rendent char non signe par defaut, que rien ne signale).
+        Sinon signe, comme sur x86 et x64 et sous MSVC."""
+        explicit = self.get("castxml", "char", "").strip().lower()
+        if explicit in ("signed", "unsigned"):
+            return explicit == "unsigned"
+        flags = split_flags(self.extra_cflags, msvc=False) + split_flags(self.cl_flags, msvc=True)
+        if "-fsigned-char" in flags:
+            return False
+        return "-funsigned-char" in flags or "/J" in flags or "-J" in flags
+
+    @property
     def max_depth(self) -> int:
         return self.get_int("introspection", "max_depth", 8)
 

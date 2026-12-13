@@ -61,6 +61,11 @@ defines =
 ; -Wno-pragma-once-outside-header supprime la warning emise sur chaque header
 ; parse comme fichier principal.
 extra_cflags = -Wno-pragma-once-outside-header
+; Signe de 'char' sur la cible, pour le .rvndesc (scry raven) : signed ou
+; unsigned. Vide : deduit de -funsigned-char (extra_cflags) ou /J (cl_flags),
+; sinon signe (x86, x64, MSVC). A mettre a unsigned pour une cible ARM sous
+; Linux, ou gcc et clang rendent char non signe par defaut.
+char =
 
 [introspection]
 ; Profondeur maximale de descente dans les types imbriques.
