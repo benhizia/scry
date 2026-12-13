@@ -24,7 +24,7 @@ from typing import List, Sequence, Tuple
 
 from scry import model
 from scry.codegen import generator
-from scry.config import Config
+from scry.config import Config, split_flags
 from scry.parsing import msvc_env
 
 # /MDd suffit a definir _DEBUG, donc _ITERATOR_DEBUG_LEVEL=2.
@@ -126,7 +126,7 @@ def include_dirs(structs: Sequence[model.Struct], cfg: Config) -> List[str]:
 def compile_command(cl: str, cfg: Config, flags: str, dirs: Sequence[str],
                     source: str) -> List[str]:
     cmd = [cl, "/nologo", "/Zs", "/EHsc", msvc_env._cl_std_flag(cfg.std)]
-    cmd += flags.split()
+    cmd += split_flags(flags, msvc=True)
     cmd += ["/D%s" % d for d in cfg.defines]
     cmd += ["/I%s" % d for d in dirs]
     cmd.append(source)
@@ -137,7 +137,7 @@ def gnu_compile_command(cxx: str, cfg: Config, flags: str, dirs: Sequence[str],
                         source: str) -> List[str]:
     """Pendant de compile_command pour g++ et clang++."""
     cmd = [cxx, "-fsyntax-only", "-std=%s" % cfg.std]
-    cmd += flags.split()
+    cmd += split_flags(flags, msvc=False)
     cmd += ["-D%s" % d for d in cfg.defines]
     cmd += ["-I%s" % d for d in dirs]
     cmd.append(source)

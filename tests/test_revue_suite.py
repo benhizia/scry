@@ -188,3 +188,28 @@ def test_headers_de_meme_nom_distingues(tmp_path):
     assert out[0] == "types.h" and out[1].endswith("/y/types.h") and len(out) == 2
     # Le meme header deux fois : une seule inclusion.
     assert generator.source_headers([_struct("A", a), _struct("A2", a)], cfg) == ["a/types.h"]
+
+
+# ---------------------------------------------------------------------------
+# Point 9 : options de profil avec espaces
+# ---------------------------------------------------------------------------
+def test_options_cl_avec_espaces_et_antislashs():
+    from scry.config import split_flags
+    assert split_flags('/O2 /I"C:\\Mes Docs\\inc" /DX=1', msvc=True) \
+        == ["/O2", "/IC:\\Mes Docs\\inc", "/DX=1"]
+    assert split_flags("", msvc=True) == []
+
+
+def test_options_gnu_avec_espaces():
+    from scry.config import split_flags
+    assert split_flags('-O2 -I"/opt/mes docs/inc" -DX=1', msvc=False) \
+        == ["-O2", "-I/opt/mes docs/inc", "-DX=1"]
+
+
+def test_commande_verify_garde_le_chemin_entier(tmp_path):
+    from scry import verify
+    cfg = _cfg(tmp_path, "")
+    cmd = verify.compile_command("cl", cfg, '/I"C:\\Mes Docs"', [], "x.cpp")
+    assert "/IC:\\Mes Docs" in cmd
+    cmd = verify.gnu_compile_command("g++", cfg, "-I'/a b'", [], "x.cpp")
+    assert "-I/a b" in cmd

@@ -87,6 +87,37 @@ def find_config() -> Optional[Path]:
     return None
 
 
+def split_flags(text: str, msvc: bool) -> List[str]:
+    """Options de compilation d'un profil ou de [castxml] cl_flags, en arguments.
+
+    str.split() cassait un '/I"C:\\Mes Docs\\inc"' en deux. Pour cl, la regle de
+    Windows : un guillemet ouvre ou ferme un groupe, ou qu'il soit dans le mot
+    (shlex, meme en mode non posix, ne groupe qu'en debut de mot), et les
+    antislashs restent (shlex en mode posix lirait 'C:\\a' comme 'C:a'). Les
+    guillemets sont retires : subprocess les remet au besoin. Pour g++ et
+    clang++, la regle du shell.
+    """
+    import shlex
+    if not text:
+        return []
+    if not msvc:
+        return shlex.split(text)
+    out, cur, quoted, started = [], [], False, False
+    for c in text:
+        if c == '"':
+            quoted, started = not quoted, True
+        elif c.isspace() and not quoted:
+            if started:
+                out.append("".join(cur))
+            cur, started = [], False
+        else:
+            cur.append(c)
+            started = True
+    if started:
+        out.append("".join(cur))
+    return out
+
+
 class Config(object):
     def __init__(self, parser_obj: configparser.ConfigParser, root: Path,
                  source: Optional[Path]):

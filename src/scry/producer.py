@@ -18,7 +18,7 @@ from typing import List, Optional, Sequence
 
 from scry import model
 from scry.codegen import generator
-from scry.config import Config
+from scry.config import Config, split_flags
 from scry.runtime import shm
 
 SOURCE_NAME = "scry_producer.cpp"
@@ -84,7 +84,7 @@ def compile_command(cfg: Config, source: str, dirs: Sequence[str], exe: Path,
                     compiler: Optional[str] = None) -> List[str]:
     if cfg.compiler == "msvc":
         from scry.parsing import msvc_env
-        flags = cfg.cl_flags.split()
+        flags = split_flags(cfg.cl_flags, msvc=True)
         if not any(f.upper().startswith(("/MD", "/MT")) for f in flags):
             flags.append("/MD")
         cmd = [compiler or "cl", "/nologo", "/EHsc", "/O2", msvc_env._cl_std_flag(cfg.std)]

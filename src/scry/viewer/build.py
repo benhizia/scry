@@ -30,7 +30,7 @@ from typing import List, Optional, Sequence
 
 from scry import model, verify
 from scry.codegen import generator
-from scry.config import Config
+from scry.config import Config, split_flags
 from scry.parsing import msvc_env
 
 IMGUI_REPO = "https://github.com/ocornut/imgui.git"
@@ -75,7 +75,7 @@ def viewer_source() -> Path:
 
 def runtime_flags(cfg: Config) -> List[str]:
     """Options de cl_flags, completees de /MD si aucun runtime n'y figure."""
-    flags = cfg.cl_flags.split()
+    flags = split_flags(cfg.cl_flags, msvc=True)
     if not any(f.upper().startswith(("/MD", "/MT", "-MD", "-MT")) for f in flags):
         flags.insert(0, "/MD")
     return flags
