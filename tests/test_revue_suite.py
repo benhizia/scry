@@ -154,3 +154,37 @@ def test_functions_sans_joker_vaut_pour_le_namespace(tmp_path):
     out = pybind.select_functions(fns, cfg)
     assert [b.fn.qualified_name for b in out] == ["sim::f", "ext::h"]
     assert [b.explicit for b in out] == [False, True]
+
+
+# ---------------------------------------------------------------------------
+# Point 8 : alias C++ sans collision, headers de meme nom distingues
+# ---------------------------------------------------------------------------
+def _struct(name, header=""):
+    return model.Struct(name=name, size=4, header=header)
+
+
+def test_alias_sans_collision(tmp_path):
+    from scry.codegen import generator
+    cfg = _cfg(tmp_path, "")
+    ctx = generator.build_context([_struct("a::b"), _struct("a__b"), _struct("c")], cfg)
+    aliases = [s["alias"] for s in ctx["structs"]]
+    assert aliases == ["abi_a__b", "abi_a__b_2", "abi_c"]
+    assert len({s["func"] for s in ctx["structs"]}) == 3
+
+
+def test_headers_de_meme_nom_distingues(tmp_path):
+    from scry.codegen import generator
+    (tmp_path / "inc" / "a").mkdir(parents=True)
+    (tmp_path / "inc" / "b").mkdir(parents=True)
+    ini = tmp_path / "scry.ini"
+    ini.write_text("[castxml]\ninclude_paths = inc\n", encoding="utf-8")
+    cfg = load_config(str(ini))
+    a, b = str(tmp_path / "inc" / "a" / "types.h"), str(tmp_path / "inc" / "b" / "types.h")
+    assert generator.source_headers([_struct("A", a), _struct("B", b)], cfg) \
+        == ["a/types.h", "b/types.h"]
+    # Hors de tout include dir : nom court, puis chemin absolu en cas de collision.
+    x, y = str(tmp_path / "x" / "types.h"), str(tmp_path / "y" / "types.h")
+    out = generator.source_headers([_struct("X", x), _struct("Y", y)], cfg)
+    assert out[0] == "types.h" and out[1].endswith("/y/types.h") and len(out) == 2
+    # Le meme header deux fois : une seule inclusion.
+    assert generator.source_headers([_struct("A", a), _struct("A2", a)], cfg) == ["a/types.h"]

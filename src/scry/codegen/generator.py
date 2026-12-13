@@ -125,7 +125,25 @@ def _offsetof_targets(fields, inherited: bool = True):
     return [(name, offset) for name, offset in found if names.count(name) == 1]
 
 
-def struct_context(struct_info: model.Struct, cfg: Config) -> Dict:
+def _identifiers(names: List[str]) -> Dict[str, str]:
+    """Identifiant C++ de chaque nom, sans collision : 'a::b' et 'a__b' donnaient
+    tous deux abi_a__b (redefinition). Le second recoit un suffixe : a__b_2."""
+    out, seen = {}, set()
+    for name in names:
+        if name in out:
+            continue
+        base = ident = _cpp_identifier(name)
+        k = 2
+        while ident in seen:
+            ident = "%s_%d" % (base, k)
+            k += 1
+        seen.add(ident)
+        out[name] = ident
+    return out
+
+
+def struct_context(struct_info: model.Struct, cfg: Config,
+                   ident: Optional[str] = None) -> Dict:
     # offsetof n'est fiable que sur les membres de premier niveau non statiques
     # et non champs de bits, et n'est permis hors de la classe que sur un
     # membre public : on ne genere des assertions que pour ceux-la. Les
@@ -135,12 +153,13 @@ def struct_context(struct_info: model.Struct, cfg: Config) -> Dict:
               for name, offset in _offsetof_targets(
                   struct_info.fields, cfg.get_bool("codegen", "abi_inherited", True))]
 
+    ident = ident or _cpp_identifier(struct_info.name)
     return {
         "name": struct_info.name,
-        "func": "draw_%s" % _cpp_identifier(struct_info.name),
+        "func": "draw_%s" % ident,
         # offsetof est une macro : la virgule de RingBuffer<T, 8> couperait son
         # premier argument en deux. Les assertions passent par cet alias.
-        "alias": "abi_%s" % _cpp_identifier(struct_info.name),
+        "alias": "abi_%s" % ident,
         "layout_hash": "0x%016X" % struct_info.layout_hash,
         "kind": struct_info.kind,
         "size": struct_info.size,
@@ -158,11 +177,16 @@ def struct_context(struct_info: model.Struct, cfg: Config) -> Dict:
 
 def source_headers(structs: List[model.Struct], cfg: Optional[Config] = None,
                    header=None) -> List[str]:
-    """Headers a inclure dans le C++ genere, en noms courts, ordre stable.
+    """Headers a inclure dans le C++ genere, ordre stable.
 
     Chaque Struct connait le header dont elle vient : c'est la source fiable
     en multi-fichiers. Le parametre header (chaine ou liste, comme -H) et
     [paths] header ne servent que de repli pour un modele sans origine.
+
+    Un header sous un dossier de [castxml] include_paths s'ecrit relativement a
+    ce dossier ('a/types.h'), sinon par son nom court. Deux headers differents
+    de meme nom court hors de tout include dir ('a/types.h' et 'b/types.h')
+    se confondaient : le second s'ecrit alors en chemin absolu.
     """
     paths = [s.header for s in structs if s.header]
     if not paths:
@@ -173,10 +197,23 @@ def source_headers(structs: List[model.Struct], cfg: Optional[Config] = None,
         elif cfg is not None and cfg.header:
             paths = [str(cfg.header)]
 
-    out = []
+    include_dirs = [os.path.abspath(d) for d in (cfg.include_paths if cfg is not None else [])]
+    # Le dossier le plus profond d'abord : le chemin relatif le plus court.
+    include_dirs.sort(key=len, reverse=True)
+    out, origin = [], {}   # type: List[str], Dict[str, str]
     for path in paths:
+        full = os.path.abspath(path)
         name = os.path.basename(path)
-        if name and name not in out:
+        for d in include_dirs:
+            if full.startswith(d.rstrip(os.sep) + os.sep):
+                name = os.path.relpath(full, d).replace(os.sep, "/")
+                break
+        if not name:
+            continue
+        if name in origin and origin[name] != full:
+            name = full.replace(os.sep, "/")
+        if name not in origin:
+            origin[name] = full
             out.append(name)
     return out
 
@@ -184,6 +221,7 @@ def source_headers(structs: List[model.Struct], cfg: Optional[Config] = None,
 def build_context(structs: List[model.Struct], cfg: Optional[Config] = None,
                   header=None) -> Dict:
     cfg = cfg or load_config()
+    idents = _identifiers([s.name for s in structs])
     return {
         "namespace": cfg.cpp_namespace,
         "source_headers": source_headers(structs, cfg, header),
@@ -193,7 +231,7 @@ def build_context(structs: List[model.Struct], cfg: Optional[Config] = None,
         "compiler": cfg.compiler,
         "arch": cfg.arch,
         "std": cfg.std,
-        "structs": [struct_context(s, cfg) for s in structs],
+        "structs": [struct_context(s, cfg, idents[s.name]) for s in structs],
     }
 
 
