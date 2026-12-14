@@ -224,6 +224,32 @@ def test_vues_numpy_sans_copie(built, tmp_path):
     assert out["GAINS"] == "7 8 9"
 
 
+def test_membres_volatile_et_const(built, tmp_path):
+    """Une structure partagee (volatile) se lit et s'ecrit comme les autres ; un
+    tableau const se lit, mais ni par affectation ni a travers sa vue numpy. Avant,
+    un tableau volatile ou const empechait tout le module de compiler."""
+    out = run(built, tmp_path, """
+        import sut
+        p = sut.cases.g_partage
+        p.vitesse = 2.5
+        assert abs(p.vitesse - 2.5) < 1e-6
+        p.historique[1] = 7.25          # a travers la vue numpy
+        assert p.historique[1] == 7.25
+        p.etiquette = "VOL"
+        assert p.etiquette == "VOL"
+        assert list(p.seuils) == [0.5, 1.5] and p.nom == "sonde"
+        for stmt, exc in [("p.seuils = [1.0, 2.0]", AttributeError),
+                          ("p.seuils[0] = 9.0", ValueError),
+                          ("p.nom = 'x'", AttributeError)]:
+            try:
+                exec(stmt)
+                raise SystemExit("ecriture acceptee : " + stmt)
+            except exc:
+                pass
+    """)
+    assert out["PARTAGE"] == "2.5 7.25 VOL"
+
+
 def test_union_et_struct_anonymes(built, tmp_path):
     out = run(built, tmp_path, """
         import sut

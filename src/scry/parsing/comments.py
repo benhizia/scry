@@ -140,8 +140,9 @@ class SourceComments(object):
 
     @staticmethod
     def _read(path: str) -> Optional[List[str]]:
-        # Les headers Windows sont souvent en cp1252 : on tente utf-8 d'abord.
-        for encoding in ("utf-8", "cp1252"):
+        # Les headers Windows sont souvent en cp1252 : on tente utf-8 d'abord, BOM compris
+        # (sinon il colle a la premiere ligne, dont le commentaire n'est plus reconnu).
+        for encoding in ("utf-8-sig", "cp1252"):
             try:
                 with open(path, encoding=encoding) as fh:
                     return fh.read().splitlines()

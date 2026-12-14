@@ -105,10 +105,11 @@ void doc(py::class_<C, H>& cls, const char* name, const char* text)
 // char[N] <-> str. Lecture jusqu'au premier NUL, octets invalides remplaces.
 // L'ecriture refuse une chaine trop longue plutot que de la tronquer en
 // silence : dans un test, une troncature masquerait une erreur.
+// Ch peut etre volatile (tampon partage) : on lit ses octets comme ceux d'un char[N].
 template <typename Ch, std::size_t N>
 py::str char_get(const Ch (&text)[N])
 {
-    const char* p = reinterpret_cast<const char*>(text);
+    const char* p = const_cast<const char*>(reinterpret_cast<const volatile char*>(text));
     std::size_t n = 0;
     while (n < N && p[n] != '\0')
         ++n;
@@ -122,8 +123,9 @@ void char_set(Ch (&text)[N], const std::string& value, const char* name)
     if (value.size() > N - 1)
         throw py::value_error(std::string(name) + " : " + std::to_string(value.size()) +
                               " octets pour " + std::to_string(N - 1) + " au plus");
-    std::memcpy(text, value.data(), value.size());
-    std::memset(reinterpret_cast<char*>(text) + value.size(), 0, N - value.size());
+    char* p = const_cast<char*>(reinterpret_cast<volatile char*>(text));
+    std::memcpy(p, value.data(), value.size());
+    std::memset(p + value.size(), 0, N - value.size());
 }
 
 // Ferme une vue numpy en lecture seule. Indispensable des qu'un membre n'est
@@ -138,11 +140,16 @@ inline py::array seal(py::array view, bool writable)
 
 // Tableau numerique : vue numpy sur la memoire, sans copie. Le proprietaire
 // (l'objet Python de la struct) reste vivant tant que la vue existe.
+// Un tableau const ou volatile ('volatile double h[3]', courant en memoire
+// partagee) se voit par son type nu : la vue d'un tableau const est en lecture
+// seule. Avant, ni l'un ni l'autre ne compilait, et tout le module avec.
 template <typename A>
 py::array numeric_view(py::handle owner, A& data, bool writable = true)
 {
-    using E = std::remove_all_extents_t<A>;
-    E* first = reinterpret_cast<E*>(&data);
+    using Q = std::remove_all_extents_t<A>;
+    using E = std::remove_cv_t<Q>;
+    E* first = const_cast<E*>(reinterpret_cast<const volatile E*>(&data));
+    writable = writable && !std::is_const<Q>::value;
     if constexpr (std::rank<A>::value == 2) {
         const std::vector<py::ssize_t> shape = {
             static_cast<py::ssize_t>(std::extent<A, 0>::value),
@@ -168,12 +175,12 @@ py::array numeric_view(py::handle owner, std::array<E, N>& data, bool writable =
 template <typename A>
 void numeric_assign(A& data, py::object value)
 {
-    using E = std::remove_all_extents_t<A>;
+    using E = std::remove_cv_t<std::remove_all_extents_t<A>>;  // volatile : voir numeric_view
     auto src = py::array_t<E, py::array::c_style | py::array::forcecast>::ensure(value);
     const std::size_t count = sizeof(A) / sizeof(E);
     if (!src || static_cast<std::size_t>(src.size()) != count)
         throw py::value_error("attendu " + std::to_string(count) + " elements");
-    std::memcpy(reinterpret_cast<void*>(&data), src.data(), sizeof(A));
+    std::memcpy(const_cast<E*>(reinterpret_cast<const volatile E*>(&data)), src.data(), sizeof(A));
 }
 
 template <typename E, std::size_t N>

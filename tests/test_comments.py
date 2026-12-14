@@ -100,3 +100,19 @@ def test_source_comments_lit_le_fichier_une_fois(tmp_path):
 
 def test_declaration_sans_emplacement():
     assert comments.SourceComments().for_decl(object()) == ""
+
+
+def test_header_avec_bom(tmp_path):
+    """Le BOM d'un header UTF-8 collait a la premiere ligne, dont le commentaire
+    n'etait plus reconnu."""
+    header = tmp_path / "h.h"
+    header.write_text("// Vitesse sol\nint vitesse;\n", encoding="utf-8-sig")
+
+    class Loc(object):
+        file_name = str(header)
+        line = 2
+
+    class Decl(object):
+        location = Loc()
+
+    assert comments.SourceComments().for_decl(Decl()) == "Vitesse sol"

@@ -5,10 +5,6 @@ s'applique dans Introspector.parse, donc toutes les commandes en heritent : ce
 qui est ecarte n'est ni affiche, ni exporte, ni genere.
 """
 
-import os
-import shutil
-from pathlib import Path
-
 import pytest
 
 import toolchain
@@ -119,30 +115,11 @@ def test_filtre_d_affichage_texte_et_glob():
 
 
 # -- bout en bout, avec castxml ------------------------------------------------
-def _castxml_present() -> bool:
-    """castxml se cherche comme Scry le fait : la variable, puis [paths]
-    castxml du depot, puis le PATH. Un poste Windows l'a rarement dans le
-    PATH, et ces tests doivent quand meme tourner."""
-    import configparser
-    candidats = [os.environ.get("SCRY_PATHS_CASTXML", "")]
-    ini = Path(__file__).resolve().parent.parent / "scry.ini"
-    if ini.is_file():
-        lecteur = configparser.ConfigParser()
-        lecteur.read(ini, encoding="utf-8")
-        candidats.append(lecteur.get("paths", "castxml", fallback="").strip())
-    for candidat in candidats:
-        chemin = Path(candidat) if candidat else None
-        if chemin is None:
-            continue
-        if chemin.is_dir():
-            chemin = chemin / "castxml.exe"
-        if chemin.is_file():
-            os.environ.setdefault("SCRY_PATHS_CASTXML", str(chemin))
-            return True
-    return bool(shutil.which("castxml"))
-
-
-HAS_CASTXML = _castxml_present()
+# castxml se cherche par toolchain (variable, [paths] castxml du depot, PATH) et
+# passe par le scry.ini du test. Avant, ce module posait SCRY_PATHS_CASTXML dans
+# os.environ des sa collecte : la variable fuyait dans toute la session et
+# ecrasait le [paths] castxml des autres tests (test_msvc_env echouait sur un
+# poste ou castxml vient du scry.ini du depot, et pas en CI ou il est dans le PATH).
 HEADER = ("#pragma once\nnamespace app {\n"
           "struct Etat { int mode; };\n"
           "struct Autre { double x; };\n"
@@ -150,7 +127,7 @@ HEADER = ("#pragma once\nnamespace app {\n"
           "}\n")
 
 
-@pytest.mark.skipif(not HAS_CASTXML, reason="castxml absent")
+@toolchain.needs_castxml
 @pytest.mark.parametrize("options, attendus", [
     ([], ["app::Autre", "app::Etat", "app::detail::Interne"]),
     (["-t", "app::Etat"], ["app::Etat"]),
@@ -161,7 +138,7 @@ def test_dump_filtre_par_la_ligne_de_commande(tmp_path, capsys, options, attendu
     (tmp_path / "demo.h").write_text(HEADER, encoding="utf-8")
     ini = tmp_path / "scry.ini"
     # Compilateur du poste : sans [castxml] compiler, Scry supposerait MSVC.
-    ini.write_text("[paths]\nheaders = demo.h\ncache =\n" + toolchain.ini_castxml(),
+    ini.write_text(toolchain.ini_paths(headers="demo.h") + toolchain.ini_castxml(),
                    encoding="utf-8")
     assert cli.main(["dump", "-c", str(ini)] + options) == 0
     sortie = capsys.readouterr().out

@@ -673,9 +673,18 @@ SIZED_ALIASES = {
 }
 
 
+_CV_RE = re.compile(r"\b(?:const|volatile)\b")
+
+
 def canonical_type(type_name: str, size: Optional[int] = None) -> str:
-    """Type fondamental derriere un alias standard, sinon le nom tel quel."""
-    name = type_name.strip()
+    """Type fondamental derriere un alias standard, sinon le nom tel quel.
+
+    const et volatile sont retires : pygccxml ecrit 'float volatile' ou
+    '::uint16_t const', et les octets se lisent comme ceux du type nu. Sans
+    cela, un 'volatile float' (courant dans une structure partagee) n'etait
+    decode nulle part, et le .rvndesc le decrivait comme un entier.
+    """
+    name = " ".join(_CV_RE.sub(" ", type_name).split())
     bare = name
     for prefix in ("::", "std::", "::std::"):
         if bare.startswith(prefix):

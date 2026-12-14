@@ -281,3 +281,18 @@ def test_select_functions_ecarte_les_methodes_d_un_type_filtre():
     assert ecartes == ["void ns::T::poser()"]
     # type_names a None : on ne verifie que les motifs.
     assert len(model.select_functions(functions, None)[0]) == 3
+
+
+def test_type_canonique_sans_const_ni_volatile():
+    """pygccxml ecrit le qualificatif apres le type ('float volatile', '::uint16_t const').
+    Ni l'IHM, ni le visualiseur, ni le .rvndesc ne reconnaissaient ces membres, courants
+    dans une structure partagee (revue du 14 decembre 2026)."""
+    assert model.canonical_type("float volatile") == "float"
+    assert model.canonical_type("::uint16_t const", 2) == "short unsigned int"
+    assert model.canonical_type("long long unsigned int const volatile") == "long long unsigned int"
+    assert model.canonical_type("::std::size_t const", 8) == "long long unsigned int"
+    assert model.printf_for("double const", 8) == model.PRINTF_FORMATS["double"]
+    assert model.printf_for("bool volatile", 1) == model.PRINTF_FORMATS["bool"]
+    # Un nom qui contient seulement ces lettres n'est pas touche.
+    assert model.canonical_type("constant_t") == "constant_t"
+    assert model.canonical_type("volatile_box") == "volatile_box"

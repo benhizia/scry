@@ -131,7 +131,22 @@ private:
 };
 
 
+// Structure partagee avec un autre thread ou un materiel : membres volatile,
+// scalaires et tableaux, et tableaux const. Les bindings d'un tableau volatile
+// ou const ne compilaient pas, ni donc le module entier (revue du 14 decembre 2026).
+struct Partage
+{
+    volatile float  vitesse;
+    volatile double historique[3];
+    volatile char   etiquette[8];
+    const float     seuils[2] = {0.5f, 1.5f};
+    // Pas « = "sonde" » : MSVC 14.51 laisse alors a zero le tableau d'une globale
+    // initialisee par {} (une locale, elle, recoit bien "sonde").
+    const char      nom[6] = {'s', 'o', 'n', 'd', 'e', '\0'};
+};
+
 // Variables globales : exposees par reference dans le module embarque.
+extern Partage g_partage;               // membres volatile et const
 extern Sample g_sample;                 // structure : vue
 extern Sample* g_current;               // pointeur : vue sur l'objet pointe, ou None
 extern Speed g_speed;                   // enum
