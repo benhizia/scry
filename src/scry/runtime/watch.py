@@ -1,6 +1,7 @@
 """'scry watch' : les valeurs d'un canal de memoire partagee, en console.
 
-Generique : aucun type code en dur, la structure vient du modele et les valeurs sont decodees par offset.
+Generique : aucun type code en dur, la structure vient du modele et les
+valeurs sont decodees par offset.
 Fonctions pures sur un modele et une MemorySource : testees sans segment.
 """
 
