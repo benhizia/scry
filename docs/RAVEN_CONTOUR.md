@@ -31,7 +31,7 @@
 - Le descripteur `.rvndesc` : types, champs, chemins, offsets, tailles, enums,
   tableaux, champs de bits, pointeurs à suivre, unités, seuils, canaux,
   périodes attendues, `layout_hash`.
-- La glue du simulateur `raven_publish.gen.cpp` : `static_assert` par champ,
+- La glue du système observé `raven_publish.gen.cpp` : `static_assert` par champ,
   collecte de fin de cycle (zones dispersées, pointeurs suivis avec leur
   compteur annoté, bases d'origine notées), signal de fin de cycle.
 - En option, des codecs par type (boutisme, sérialisation champ par champ) et
@@ -46,7 +46,7 @@
   `raven.toml` : même exécutable pour le direct et le rejeu.
 - SHM contiguë : fenêtre publiée, seqlock, attente du signal de fin de cycle.
 - SHM de pointeurs vers des zones dispersées : collecte faite par le
-  simulateur, jamais par lecture de la mémoire d'un autre processus pour
+  système observé, jamais par lecture de la mémoire d'un autre processus pour
   l'enregistrement.
 - TCP : découpage par longueur et en-tête.
 - UDP et multicast : respect du MTU (1472 octets utiles), fragmentation et
@@ -142,7 +142,7 @@ Rien de ce qui suit n'a été discuté. À trier avant toute spécification.
   instantanément n'importe où dans un fichier de plusieurs gigaoctets.
 - **Robustesse aux coupures** : un fichier interrompu (plantage, coupure de
   courant) reste lisible jusqu'au dernier bloc complet ; CRC par bloc.
-- **Métadonnées de session** : banc, version et révision du simulateur,
+- **Métadonnées de session** : banc, version et révision du système observé,
   opérateur, configuration `raven.toml` complète, commentaire libre.
 - **Surveillance du disque** : débit d'écriture, place restante, alerte avant
   saturation.
@@ -153,7 +153,7 @@ Rien de ce qui suit n'a été discuté. À trier avant toute spécification.
   UDP et multicast, santé des liaisons, journal, mesures de performance, six
   scénarios de test. Plan : [RAVEN_REPRISE_SWITCHSPY.md](RAVEN_REPRISE_SWITCHSPY.md).
 
-- **Plusieurs sources dans un même enregistrement** (SHM du simulateur et
+- **Plusieurs sources dans un même enregistrement** (SHM du système observé et
   liaison série vers un équipement, par exemple), alignées sur une même base
   de temps.
 - **Synchronisation d'horloges** entre machines (PTP ou NTP) et mesure de la
@@ -198,7 +198,7 @@ Rien de ce qui suit n'a été discuté. À trier avant toute spécification.
 - **Vues sauvegardées** : arbre déplié, champs épinglés, courbes ; rechargées
   par projet.
 - **Rejeu synchronisé avec une vidéo** (caméra cockpit, capture d'écran de
-  l'IHM du simulateur).
+  l'IHM du système observé).
 - **Recherche de champ** par nom ou chemin dans l'arbre.
 
 ### Exporter, s'interfacer
@@ -233,6 +233,6 @@ Rien de ce qui suit n'a été discuté. À trier avant toute spécification.
 - **Auto-test de performance** : `raven.exe --bench` mesure débit mémoire,
   disque et réseau sur le banc cible, et dit quelle configuration tient.
 - **Producteur de démonstration** qui génère un flux réaliste à partir d'un
-  `.rvndesc`, pour tester RAVEN sans simulateur.
+  `.rvndesc`, pour tester RAVEN sans système observé.
 - **Intégrité** : empreinte ou signature d'un `.rvn`, pour prouver qu'un
   enregistrement n'a pas été modifié.

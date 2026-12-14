@@ -387,7 +387,7 @@ def main(argv=None):
     common.add_argument("-t", "--type", action="append", metavar="MOTIF",
                         default=argparse.SUPPRESS,
                         help="ne garder que ces types : motifs glob sur le nom qualifie "
-                             "('sim::*'), cumulable ; sinon [introspection] include_types")
+                             "('app::*'), cumulable ; sinon [introspection] include_types")
     common.add_argument("-x", "--exclude-type", action="append", metavar="MOTIF",
                         default=argparse.SUPPRESS,
                         help="ecarter ces types, cumulable ; l'emporte sur -t ; "

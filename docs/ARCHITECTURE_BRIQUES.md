@@ -27,7 +27,7 @@ cycle de 20 ms.** La taille décide de quatre choses :
 | Ce qui dépend de la taille | Petit (Ko) | 50 Mo |
 |---|---|---|
 | **Coût d'un instantané** | négligeable | 5 à 10 ms, soit 25 à 50 % du cycle |
-| **Cohérence par compteur de trame** | la copie tient largement entre deux cycles | si le simulateur calcule pendant 15 ms sur 20, il reste une fenêtre stable de 5 ms, plus courte que la copie : **la copie complète échoue presque toujours** |
+| **Cohérence par compteur de trame** | la copie tient largement entre deux cycles | si le système observé calcule pendant 15 ms sur 20, il reste une fenêtre stable de 5 ms, plus courte que la copie : **la copie complète échoue presque toujours** |
 | **Enregistrer chaque trame, brute** | quelques Mo/s | 2,5 Go/s, soit 9 To par heure : impossible sans sélection ni deltas |
 | **Réseau** | trivial | 20 fois le débit d'un lien à 1 Gb/s |
 
@@ -85,12 +85,12 @@ suppose d'être prévenu à chaque cycle.** Un lecteur qui interroge « de temps
 temps » manque des trames, et un compteur ne sert qu'à le savoir. Pour ne rien
 perdre, deux voies :
 
-- le simulateur **pousse** chaque trame (ou ses régions modifiées) dans une
+- le système observé **pousse** chaque trame (ou ses régions modifiées) dans une
   file circulaire en mémoire partagée, que l'enregistreur vide à son rythme ;
 - ou il **signale** chaque fin de cycle (événement, sémaphore), et
   l'enregistreur copie les régions dans la fenêtre stable.
 
-Dans les deux cas, avec 50 Mo, c'est le simulateur qui doit dire ce qui a
+Dans les deux cas, avec 50 Mo, c'est le système observé qui doit dire ce qui a
 changé, ce qui renvoie au cas « header modifiable » du § 2.
 
 ### Le multicast
@@ -121,7 +121,7 @@ flowchart LR
     subgraph RUN["À l'exécution"]
         direction TB
         T["Couche test Scry<br/>Python embarqué,<br/>dans le cycle"]
-        SIM["Simulateur"]
+        SIM["Système observé"]
         A["raven.exe<br/>enregistreur, sans IHM<br/>SHM · TCP · multicast · fichier<br/>sans perte · sentinelles"]
         V["raven-view.exe<br/>imgui, paresseux<br/>direct ou fichier .rvn"]
         T <-- "pointeurs,<br/>même processus" --> SIM
@@ -129,7 +129,7 @@ flowchart LR
         A -- "instantanés, journal des sentinelles,<br/>fichiers .rvn" --> V
     end
 
-    G == "compilée dans<br/>simulateur, test" ==> RUN
+    G == "compilée dans<br/>système observé, test" ==> RUN
     D == "chargé par<br/>raven.exe, raven-view.exe" ==> RUN
 ```
 
@@ -137,7 +137,7 @@ flowchart LR
 
 | Fait | Ne fait pas |
 |---|---|
-| Parser les headers, produire le modèle (offsets, types, padding, héritage, commentaires, variables globales) | Tourner à côté du simulateur en production |
+| Parser les headers, produire le modèle (offsets, types, padding, héritage, commentaires, variables globales) | Tourner à côté du système observé en production |
 | Exporter le **descripteur** versionné (`scry json`) et le comparer (`scry diff`) | Garantir un débit ou une latence |
 | Garantir l'ABI (`static_assert`, `scry verify`) | Enregistrer chaque trame |
 | **Générer la glue** : bindings pybind11, tables C++ de canaux et d'adresses, gabarits pour d'autres systèmes C++ | Transporter des données sur le réseau à cadence |
@@ -188,7 +188,7 @@ Le point le plus important : **ce que les briques échangent, et dans quel sens.
 | Échange | Producteur | Consommateur | Forme |
 |---|---|---|---|
 | Descripteur | Scry | `raven.exe`, `raven-view.exe` (fichier `.rvndesc` chargé) | modèle JSON versionné (`format`, `version`, plateforme, structures, `layout_hash`) |
-| Glue générée | Scry | simulateur, couche test | sources C++ et bindings, compilés dans chaque binaire |
+| Glue générée | Scry | système observé, couche test | sources C++ et bindings, compilés dans chaque binaire |
 | Trames, enregistrements | `raven.exe` | `raven-view.exe` (direct et rejeu) | format de fichier auto-descriptif : descripteur en tête, `layout_hash` par trame |
 
 **Règle de dépendance** : RAVEN dépend de Scry **au build
@@ -222,11 +222,11 @@ de celle de son descripteur refuse de décoder : c'est le même principe que les
 
 ## 7. À trancher
 
-1. **Mémoire contiguë ou dispersée** dans ton simulateur ? Une SHM de 50 Mo
+1. **Mémoire contiguë ou dispersée** dans ton système observé ? Une SHM de 50 Mo
    pensée comme une struct racine, ou des variables réparties ?
 2. **Qui signale la fin de cycle** à RAVEN : un compteur seul
    (on détecte les pertes), un événement (on les évite), ou une file
-   circulaire alimentée par le simulateur ?
+   circulaire alimentée par le système observé ?
 3. **Quelle part des 50 Mo change à chaque cycle** ? Elle décide si les deltas
    suffisent à tenir le débit d'enregistrement.
 4. **Le multicast** a-t-il déjà son protocole (en-tête, séquence) ? Si oui,

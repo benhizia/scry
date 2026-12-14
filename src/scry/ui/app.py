@@ -299,7 +299,7 @@ def _structs_panel(state, reserve):
     changed, state.type_filter = imgui.input_text("##filtre_types", state.type_filter, 128)
     imgui.pop_item_width()
     if imgui.is_item_hovered():
-        imgui.set_tooltip("Filtre d'affichage : texte, ou motif glob ('sim::*').\n"
+        imgui.set_tooltip("Filtre d'affichage : texte, ou motif glob ('app::*').\n"
                           "Pour ecarter des types du modele lui-meme, voir\n"
                           "[introspection] include_types et exclude_types, ou -t et -x.")
     if not imgui.begin_table("liste_structures", 3, LIST_FLAGS, 0.0, -reserve):

@@ -85,7 +85,7 @@ include_bases = true
 ; tous. Un header tiers et ce qu'il inclut en apportent des centaines : sans
 ; filtre, les IHM, 'scry dump' et le code genere deviennent illisibles.
 ; Un motif sans joker garde aussi les types imbriques de celui qu'il nomme.
-;   include_types = sim::*; moteur::Etat
+;   include_types = app::*; moteur::Etat
 include_types =
 ; Types ecartes. L'emporte sur include_types, comme [pybind] hide sur expose.
 ;   exclude_types = *::detail::*; std::*
@@ -169,7 +169,7 @@ cxx =
 module = sut
 ; Variables globales exposees, motifs glob sur le nom qualifie, separes par
 ; des ;  Vide = toutes. hide l'emporte sur expose.
-;   expose = sim::*; moteur::g_*
+;   expose = app::*; moteur::g_*
 expose =
 hide =
 ; Fonctions exposees : fonctions libres des headers et methodes publiques non
@@ -180,7 +180,7 @@ hide =
 ; fonction seulement declaree vit dans la bibliotheque du tiers : le module ne
 ; se lierait pas. Un motif SANS joker vaut autorisation explicite de la lier
 ; quand meme, et c'est la seule facon de l'obtenir.
-;   functions = sim::*; sim::compute_trim
+;   functions = app::*; app::compute_trim
 functions =
 hide_functions =
 ; Liste blanche d'ecriture : tout le reste est genere SANS setter. Motifs glob
@@ -191,7 +191,7 @@ hide_functions =
 ; La granularite est le TYPE et son membre, jamais un chemin : il n'y a qu'une
 ; classe Python par type C++. On ne peut donc pas rendre 'a.x' inscriptible et
 ; 'b.x' en lecture seule quand a et b sont du meme type.
-;   writable = sim::inputs::*; sim::Etat::consigne
+;   writable = app::inputs::*; app::Etat::consigne
 writable =
 ; Aucun setter nulle part : pour un script qui observe sans agir. L'emporte sur
 ; writable. 'scry gen --pybind --read-only' fait la meme chose sans toucher
@@ -201,9 +201,9 @@ read_only = false
 ; 'classe::pointeur: compteur', le compteur etant membre de la meme classe.
 ; Rien ne permet de deviner qu'un pointeur et un entier voisins vont ensemble,
 ; ni lequel borne l'autre : il faut le declarer.
-;   spans = sim::Plan::wps: nb_wps; sim::Trace::points: nb_points
+;   spans = app::Plan::wps: nb_wps; app::Trace::points: nb_points
 spans =
 ; Instances exposees a la main (hors variables globales), annoncees dans le
 ; stub .pyi pour l'autocompletion. Format 'nom: type'.
-;   globals = moteur: sim::Moteur
+;   globals = moteur: app::Moteur
 globals =

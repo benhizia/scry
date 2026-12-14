@@ -2,7 +2,7 @@
 
 demo_sim publie en memoire partagee, raven acquiert et enregistre sur ordre du
 protocole texte, raven-cat relit le .rvn. C'est la preuve que le descripteur
-genere par Scry, la glue du simulateur, l'anneau partage, l'enregistreur et le
+genere par Scry, la glue du systeme observe, l'anneau partage, l'enregistreur et le
 relecteur s'accordent sur le meme layout.
 
 RAVEN vit dans le depot Vigie : c'est son build qui lance ce test, contre ses

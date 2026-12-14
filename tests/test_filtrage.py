@@ -81,19 +81,19 @@ def _cfg(tmp_path, corps):
 
 def test_motifs_lus_dans_la_configuration(tmp_path, monkeypatch):
     monkeypatch.delenv("SCRY_INTROSPECTION_INCLUDE_TYPES", raising=False)
-    cfg = _cfg(tmp_path, "[introspection]\ninclude_types = sim::*; moteur::Etat\n"
+    cfg = _cfg(tmp_path, "[introspection]\ninclude_types = app::*; moteur::Etat\n"
                          "exclude_types = *::detail::*\n")
     it = Introspector(cfg)
-    assert it.include_types == ["sim::*", "moteur::Etat"]
+    assert it.include_types == ["app::*", "moteur::Etat"]
     assert it.exclude_types == ["*::detail::*"]
 
 
 def test_options_priment_sur_la_configuration(tmp_path):
-    cfg = _cfg(tmp_path, "[introspection]\ninclude_types = sim::*\n")
+    cfg = _cfg(tmp_path, "[introspection]\ninclude_types = app::*\n")
     it = Introspector(cfg, include_types=["autre::*"], exclude_types=["x::*"])
     assert it.include_types == ["autre::*"] and it.exclude_types == ["x::*"]
     # Une liste vide explicite (-t absent) n'efface pas la configuration.
-    assert Introspector(cfg).include_types == ["sim::*"]
+    assert Introspector(cfg).include_types == ["app::*"]
 
 
 def test_rapport_verbeux_nomme_les_types_ecartes():
@@ -143,7 +143,7 @@ def _castxml_present() -> bool:
 
 
 HAS_CASTXML = _castxml_present()
-HEADER = ("#pragma once\nnamespace sim {\n"
+HEADER = ("#pragma once\nnamespace app {\n"
           "struct Etat { int mode; };\n"
           "struct Autre { double x; };\n"
           "namespace detail { struct Interne { char c; }; }\n"
@@ -152,10 +152,10 @@ HEADER = ("#pragma once\nnamespace sim {\n"
 
 @pytest.mark.skipif(not HAS_CASTXML, reason="castxml absent")
 @pytest.mark.parametrize("options, attendus", [
-    ([], ["sim::Autre", "sim::Etat", "sim::detail::Interne"]),
-    (["-t", "sim::Etat"], ["sim::Etat"]),
-    (["-t", "sim::*", "-x", "*detail*"], ["sim::Autre", "sim::Etat"]),
-    (["-x", "sim::Autre"], ["sim::Etat", "sim::detail::Interne"]),
+    ([], ["app::Autre", "app::Etat", "app::detail::Interne"]),
+    (["-t", "app::Etat"], ["app::Etat"]),
+    (["-t", "app::*", "-x", "*detail*"], ["app::Autre", "app::Etat"]),
+    (["-x", "app::Autre"], ["app::Etat", "app::detail::Interne"]),
 ])
 def test_dump_filtre_par_la_ligne_de_commande(tmp_path, capsys, options, attendus):
     (tmp_path / "demo.h").write_text(HEADER, encoding="utf-8")

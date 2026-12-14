@@ -21,34 +21,34 @@ L'idée est naturelle : une struct en SHM qui liste les zones à conserver.
 ```cpp
 struct Catalogue {                 // dans la SHM
     std::uint64_t compteur;        // impair pendant le calcul, pair ensuite
-    Etat*         etat;            // adresses dans le SIMULATEUR
+    Etat*         etat;            // adresses dans le SYSTÈME OBSERVÉ
     Capteurs*     capteurs;
     Moteur*       moteurs[4];
 };
 ```
 
-Mais **ces adresses appartiennent à l'espace d'adressage du simulateur.** Le
+Mais **ces adresses appartiennent à l'espace d'adressage du système observé.** Le
 processus d'acquisition, qui mappe la même SHM, lit bien les valeurs des
 pointeurs, mais il ne peut pas les suivre : à ces adresses, chez lui, il n'y
 a rien, ou autre chose. La struct de pointeurs est donc une **table des
 matières**, pas un accès. Quelqu'un doit encore aller chercher les octets. Il
 y a trois façons de le faire, avec des conséquences très différentes :
 
-| Où se fait le déréférencement | Comment | Coût pour le simulateur | Cohérence | Verdict |
+| Où se fait le déréférencement | Comment | Coût pour le système observé | Cohérence | Verdict |
 |---|---|---|---|---|
-| **A. Dans le simulateur** (collecteur en processus) | à chaque fin de cycle, une fonction parcourt la table et **copie** chaque zone dans la SHM, à la suite | une copie des zones, dans le cycle | parfaite : copie faite entre deux cycles, sous le compteur | **robuste, recommandé** |
+| **A. Dans le système observé** (collecteur en processus) | à chaque fin de cycle, une fonction parcourt la table et **copie** chaque zone dans la SHM, à la suite | une copie des zones, dans le cycle | parfaite : copie faite entre deux cycles, sous le compteur | **robuste, recommandé** |
 | **B. Les zones vivent dans la SHM** | on alloue directement les objets dans la SHM (allocateur ou *placement new*), la table ne contient que des **offsets** | nul : pas de copie | celle du compteur de trame | **idéal quand on maîtrise l'allocation** |
-| **C. Depuis l'autre processus** | l'acquisition lit la mémoire du simulateur par l'OS (`ReadProcessMemory` sous Windows, `process_vm_readv` sous Linux) aux adresses de la table | nul | aucune garantie : lecture pendant l'écriture ; un appel système par zone ; droits de débogage requis | **inspection au mieux, jamais pour l'enregistrement** |
+| **C. Depuis l'autre processus** | l'acquisition lit la mémoire du système observé par l'OS (`ReadProcessMemory` sous Windows, `process_vm_readv` sous Linux) aux adresses de la table | nul | aucune garantie : lecture pendant l'écriture ; un appel système par zone ; droits de débogage requis | **inspection au mieux, jamais pour l'enregistrement** |
 
 ### Conséquences sur l'architecture
 
 - **A et B ramènent au cas contigu** du document précédent : une fois dans la
   SHM, tout est à un offset connu, RAVEN lit des régions et
-  n'a jamais besoin d'un pointeur du simulateur.
+  n'a jamais besoin d'un pointeur du système observé.
 - **Le collecteur de A est de la glue**, exactement la piste D5 : Scry connaît
   chaque type et sa taille, il peut générer la fonction de collecte
   (`{nom, &zone, sizeof, layout_hash}` → copie en SHM) et le **catalogue**
-  qui décrit la SHM obtenue. Le simulateur appelle une seule fonction en fin
+  qui décrit la SHM obtenue. Le système observé appelle une seule fonction en fin
   de cycle.
 - **Dans la SHM, ne jamais stocker de pointeurs, mais des offsets** (ou un
   identifiant de région et un offset). C'est ce qui rend la SHM lisible par
@@ -73,7 +73,7 @@ enregistrement fait lundi se rejoue mardi dans un autre processus.
 
 Ce qui marche tel quel : **toutes les données qui ne sont pas des pointeurs**
 (nombres, enums, tableaux, structs imbriquées, chaînes `char[N]`), soit la
-grande majorité des interfaces de simulateur.
+grande majorité des interfaces de système observé.
 
 ### Ce qui casse, et comment le traiter
 
@@ -231,7 +231,7 @@ flowchart LR
 |---|---|
 | **Scry** | générer, en plus de la glue existante : le **collecteur** et le **catalogue** d'une SHM (§ 1), les **tables de correctifs de pointeurs et les masques d'exclusion** par type (§ 2), les **descripteurs de messages** pour le découpage réseau (§ 3, § 4) |
 | **RAVEN** | un fil par rôle (réception, enregistrement, analyse, IHM) ; files sans verrou ; relocation au rejeu ; sentinelles ; enregistrement par région avec base d'origine et `layout_hash` |
-| **Simulateur** | un appel en fin de cycle : collecte (ou rien si les zones vivent en SHM), compteur, événement |
+| **Système observé** | un appel en fin de cycle : collecte (ou rien si les zones vivent en SHM), compteur, événement |
 | **Visualiseurs Scry** | lisent le dernier état et les événements via le plugin de source fourni par l'outil |
 
 Aucune de ces conséquences ne demande de connaître dès maintenant la taille

@@ -1,5 +1,5 @@
-// Headers du simulateur de démonstration : ce que RAVEN observe.
-// Ils jouent le rôle des headers tiers d'un vrai simulateur.
+// Headers du système observé de démonstration : ce que RAVEN observe.
+// Ils jouent le rôle des headers tiers d'un vrai système observé.
 #pragma once
 #include <cstdint>
 

@@ -166,12 +166,12 @@ def test_nom_qualifie_leve_l_ambiguite():
 
 
 def test_nom_complet_prime_sur_un_nom_court():
-    out = raven.select_types([_st("Etat"), _st("sim::Etat")], ["Etat"])
+    out = raven.select_types([_st("Etat"), _st("app::Etat")], ["Etat"])
     assert out[0].qualified_name == "Etat"
 
 
 def test_nom_court_unique_accepte():
-    assert raven.select_types([_st("sim::Etat")], ["Etat"])[0].qualified_name == "sim::Etat"
+    assert raven.select_types([_st("app::Etat")], ["Etat"])[0].qualified_name == "app::Etat"
 
 
 # ---------------------------------------------------------------------------

@@ -86,7 +86,7 @@ publieur unique**.
 
 | # | Approche | Principe | Garanties | Coût, limites |
 |---|---|---|---|---|
-| A | **Application par la glue du producteur** (recommandée) | La glue générée par Scry ajoute une table de forçages en SHM (champ, octets, actif). Le producteur appelle `raven_gen::apply_overrides()` après son calcul et **avant** de signaler la fin de cycle ; `raven.exe` ne fait qu'écrire dans la table. | 1, 2 et 3, si les lecteurs se synchronisent sur la fin de cycle | Une ligne de plus dans le simulateur ; parcours d'une table vide quand rien n'est forcé, négligeable. Suppose un écrivain instrumenté et un signal de fin de cycle. |
+| A | **Application par la glue du producteur** (recommandée) | La glue générée par Scry ajoute une table de forçages en SHM (champ, octets, actif). Le producteur appelle `raven_gen::apply_overrides()` après son calcul et **avant** de signaler la fin de cycle ; `raven.exe` ne fait qu'écrire dans la table. | 1, 2 et 3, si les lecteurs se synchronisent sur la fin de cycle | Une ligne de plus dans le système observé ; parcours d'une table vide quand rien n'est forcé, négligeable. Suppose un écrivain instrumenté et un signal de fin de cycle. |
 | B | **Publieur en deux phases** | L'écrivain écrit dans une zone privée et signale « écrit » ; RAVEN applique les forçages et publie dans la zone lue par les consommateurs, puis signale « publié ». | 1, 2 et 3 | Latence d'un saut, **copie de toute la zone** (9 ms pour 50 Mo, mesuré), consommateurs à adapter pour attendre « publié ». Réservé aux petites zones. C'est le pont réseau appliqué à la SHM. |
 | C | **Accesseurs générés côté lecteurs** | Les lecteurs lisent par des accesseurs générés qui consultent la table de forçages. | 2 et 3 pour les lecteurs instrumentés | Intrusif chez **chaque** lecteur ; un lecteur non recompilé voit la vraie valeur. À écarter en général. |
 | D | **Écriture externe opportuniste** | RAVEN écrit la valeur forcée dès qu'il voit la fin de cycle. | Aucune | Fenêtre de course, déchirure possible, écrasé au cycle suivant. Acceptable seulement comme « coup de pouce » de test manuel, jamais comme garantie. |
@@ -118,20 +118,20 @@ inline void apply_overrides(raven::Producer& p) {
         if (s.active) std::memcpy(kFieldAddr[s.field_id], s.value, s.size);
 }
 
-// Dans le simulateur, fin de cycle :
+// Dans le système observé, fin de cycle :
 //   calcul();
 //   raven_gen::apply_overrides(producer);   // avant tout lecteur
 //   raven_gen::publish(producer);
 ```
 
-#### Cas retenu : le séquenceur du simulateur est accessible
+#### Cas retenu : le séquenceur du système observé est accessible
 
 On sait quand le cycle commence et se termine, et on peut intercaler un appel
 entre l'écriture d'un module et la lecture du suivant. C'est plus fin que la
 fin de cycle, et cela suffit à tout garantir :
 
 ```cpp
-// Sequenceur du simulateur : un appel apres chaque module.
+// Sequenceur du système observé : un appel apres chaque module.
 for (Module* m : modules) {
     m->step();
     raven_gen::apply_overrides(producer);   // reimpose les forcages actifs
@@ -166,9 +166,9 @@ lancés par certains modules lisent ou écrivent les variables forcées.
   vérifie que le compteur n'a pas bougé, et sinon **garde la valeur appliquée
   précédemment** au lieu d'attendre.
 - **Jamais de mutex partagé entre processus** : si `raven.exe` plantait en
-  tenant le verrou, le simulateur serait bloqué. Le séquenceur ne doit jamais
+  tenant le verrou, le système observé serait bloqué. Le séquenceur ne doit jamais
   pouvoir attendre RAVEN.
-- La table n'est que lue par le simulateur ; seul `raven.exe` l'écrit.
+- La table n'est que lue par le système observé ; seul `raven.exe` l'écrit.
 
 **2. Écriture de la valeur forcée : atomique quand c'est possible.**
 
@@ -386,7 +386,7 @@ et la même page est intégrée à `raven-view` (voir plus bas).
 
 | Je veux | J'écris |
 |---|---|
-| enregistrer dès que la simulation tourne | `start : g_sim.state == Running` |
+| enregistrer dès que le système observé tourne | `start : g_sim.state == Running` |
 | arrêter au gel | `stop : g_sim.state == Frozen` |
 | attraper un booléen fugitif | `count : changed(g_flight.gear_down)` |
 | un saut de valeur suspect | `alert : abs(delta(g_flight.pos.alt)) > 500` |

@@ -12,7 +12,7 @@ suivant demarre au tick qui suit la fin du precedent.
 Avec watch=True, le runner reste en veille au lieu de se declarer termine : il
 surveille la date des fichiers test_*.py et repart d'une passe neuve des qu'un
 seul change. On corrige un scenario, on l'enregistre, et il rejoue dans la
-seconde, sans relancer le simulateur, qui garde tout son etat.
+seconde, sans relancer le systeme observe, qui garde tout son etat.
 """
 
 import importlib.machinery
@@ -356,7 +356,7 @@ class Runner(object):
 
         Le compteur de cycles, lui, continue : c'est celui de l'application, que
         le rechargement n'interrompt pas. C'est tout l'interet, d'ailleurs : le
-        simulateur garde son etat, on ne recharge que les scenarios.
+        systeme observe garde son etat, on ne recharge que les scenarios.
 
         Retourne le numero de la nouvelle passe.
         """

@@ -26,7 +26,7 @@
 //  Mise au point : avec cfg.watch = true, l'autotest ne se declare jamais
 //  termine. Il surveille la date des fichiers de scenarios et rejoue une passe
 //  des qu'un seul change ; host.reload() force la meme chose tout de suite. On
-//  corrige un scenario et il rejoue dans la seconde, le simulateur gardant son
+//  corrige un scenario et il rejoue dans la seconde, le systeme observe gardant son
 //  etat. C'est l'application qui decide alors quand s'arreter.
 //
 //  Garanties :
@@ -82,7 +82,7 @@ struct HostConfig
     // Veille : au lieu de se declarer termine, l'autotest surveille la date des
     // fichiers de scenarios et rejoue une passe des qu'un seul change. tick()
     // ne retourne alors jamais false, et c'est l'application qui decide quand
-    // s'arreter. Pour mettre un scenario au point sans relancer le simulateur.
+    // s'arreter. Pour mettre un scenario au point sans relancer le systeme observe.
     bool watch = false;
     // Espacement des stat() du disque, en cycles de l'application.
     int watch_every = 25;
@@ -156,7 +156,7 @@ public:
 
     // Relit les scenarios et repart d'une passe neuve, sans attendre que la
     // veille le remarque. A brancher sur ce que l'on veut : une touche, une
-    // commande reseau, un fichier temoin. Le simulateur garde son etat.
+    // commande reseau, un fichier temoin. Le systeme observe garde son etat.
     // Retourne false si le rechargement a echoue, auquel cas l'autotest est
     // arrete comme apres n'importe quelle erreur Python.
     bool reload() noexcept

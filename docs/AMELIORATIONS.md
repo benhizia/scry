@@ -1,7 +1,7 @@
 # Scry : pistes d'amélioration
 
 Brainstorm structuré sur ce qui rendrait Scry plus fiable, plus utile au
-quotidien sur un simulateur, et plus simple à adopter. Chaque piste est
+quotidien sur un système observé, et plus simple à adopter. Chaque piste est
 rattachée à un problème observé ou mesuré, et chiffrée en valeur, effort et
 risque. Le document remplace la liste de la section 9 du README, devenue en
 partie obsolète (diff d'ABI, démo live et tests du modèle sont faits).
@@ -26,7 +26,7 @@ copie, 361 tests. Trois faiblesses dominent :
    fonctions du header (B1) et les vues sur `std::vector` (B2) sont faites et
    fusionnées : un script pilote désormais, au lieu de reposer des variables.
    Le **rechargement à chaud** (B3) est fait lui aussi : un scénario corrigé
-   rejoue dans la seconde, sans relancer le simulateur. Cet axe est clos pour
+   rejoue dans la seconde, sans relancer le système observé. Cet axe est clos pour
    l'essentiel ; ne restent que des raffinements (B4, B7 à B9).
 3. **L'outil passe mal à l'échelle d'un vrai header tiers.** Le filtrage des
    types est fait (C1, fusionné) ; restent un parsing à froid lent (9,3 s
@@ -40,7 +40,7 @@ copie, 361 tests. Trois faiblesses dominent :
 | B1 | Fonctions du header exposées en Python | passer de « lire/écrire » à « piloter » | M | **fait** |
 | B2 | `std::vector`, `std::string` et pointeurs+taille en vues Python | les interfaces réelles en sont pleines | M | **fait** |
 | C1 | Filtrage des types (IHM, CLI, config) | conditionne l'usage sur un vrai header | S | **fait** |
-| B3 | Rechargement à chaud des scripts embarqués | cycle de mise au point en secondes, sans relancer le simulateur | S | **fait** |
+| B3 | Rechargement à chaud des scripts embarqués | cycle de mise au point en secondes, sans relancer le système observé | S | **fait** |
 
 ---
 
@@ -77,7 +77,7 @@ copie, 361 tests. Trois faiblesses dominent :
 ## 3. Méthode de priorisation
 
 - **Valeur** (1 à 5) : ce que la piste débloque pour l'usage visé, un
-  simulateur C++ dont on lit, vérifie et pilote les interfaces.
+  système observé C++ dont on lit, vérifie et pilote les interfaces.
 - **Effort** : S, M, L (voir plus haut).
 - **Risque** : ce qui peut faire échouer ou coûter plus que prévu.
 - **Priorité** : P1 à lancer maintenant, P2 ensuite, P3 opportuniste.
@@ -220,11 +220,11 @@ processus, ces conteneurs sont lisibles.
 
 **Proposition.** Pour l'objet complet, l'offset est fixe : le calculer en
 compilant `static_cast<VBase*>(&obj)` dans un programme généré, comme pour A3.
-Rare dans les interfaces de simulateur, d'où P3.
+Rare dans les interfaces de système observé, d'où P3.
 
 ---
 
-### Axe B : Python embarqué, le cœur de l'usage simulateur
+### Axe B : Python embarqué, le cœur de l'usage pilotage
 
 #### B1. Fonctions du header exposées en Python · P1 · M · **fait**
 
@@ -247,7 +247,7 @@ des `Field`) ; `Introspector._root_functions` sur le modèle de
 liens : le module ne se lierait plus. Même remède que `inline_constructible` :
 n'exposer que ce qui est défini (inline) ou ce qui est explicitement listé.
 
-**Réussite.** `sut.sim.reset()` et `sut.sim.set_mode(sut.sim.Mode.Vol)`
+**Réussite.** `sut.app.reset()` et `sut.app.set_mode(sut.app.Mode.Vol)`
 fonctionnent sans glue.
 
 **Fait.** `model.Function`, `Argument` et `TypeRef` décrivent les fonctions
@@ -287,7 +287,7 @@ souvent au cœur des interfaces (listes de waypoints, de capteurs).
   existant, sur `data()`/`size()`).
 - `std::string` : déjà en `str`, par copie ; garder.
 - Paires pointeur + compteur (`Waypoint* wps; int nb_wps;`) : déclarées dans
-  la config (`[pybind] spans = sim::Plan::wps: nb_wps`), exposées comme un
+  la config (`[pybind] spans = app::Plan::wps: nb_wps`), exposées comme un
   `std::vector`.
 
 **Risque.** Une vue numpy gardée au-delà d'une réallocation du vector pointe
@@ -322,7 +322,7 @@ casser le build de l'application.
 
 #### B3. Rechargement à chaud des scripts · P1 · S · **fait**
 
-**Problème.** Modifier un script impose de relancer le simulateur.
+**Problème.** Modifier un script impose de relancer le système observé.
 
 **Proposition.** Dans `autotest_embed.h` et un hôte minimal générique :
 surveiller la date des scripts, `importlib.reload` entre deux ticks, garder
@@ -404,7 +404,7 @@ propriétés, l'histogramme et le profil en `system-out`. Huit tests.
 **Problème.** Un script peut écrire n'importe quelle variable exposée, y
 compris des sorties du modèle de vol qu'il ne devrait qu'observer.
 
-**Proposition.** `[pybind] writable = sim::inputs::*` : tout le reste est
+**Proposition.** `[pybind] writable = app::inputs::*` : tout le reste est
 généré sans setter. Un mode `--read-only` pour les scripts d'observation.
 
 **Fait.** `[pybind] writable` et `read_only`, plus l'option
@@ -518,7 +518,7 @@ s'évaluent sur les valeurs décodées.
 
 **Proposition.** Même en-tête et même charge que `scry_shm.h`, envoyés en UDP ;
 un `UdpSource` côté lecteurs. La séquence du seqlock devient un numéro de
-paquet. Utile pour observer un simulateur depuis un autre poste.
+paquet. Utile pour observer un système depuis un autre poste.
 
 #### C6. Conseiller de layout · P3 · S
 
@@ -664,7 +664,7 @@ leur API, quand une des pistes B1, B2 ou D1 les touchera.
 | Phase | Contenu | Durée indicative |
 |---|---|---|
 | **1. Fiabiliser** | ~~A1~~, ~~A2~~, ~~F1~~, ~~E1~~, ~~C1~~ | **faite** |
-| **2. Piloter un simulateur** | ~~B1~~, ~~B2~~, ~~B3~~, ~~B5~~, ~~B6~~ | **faite** |
+| **2. Piloter un système observé** | ~~B1~~, ~~B2~~, ~~B3~~, ~~B5~~, ~~B6~~ | **faite** |
 | **3. Exploiter les séances** | B7, B8, C2, C3, C4, E2, E4 | 4 à 6 semaines |
 | **4. Opportuniste** | ~~A3~~, A4, A5, B4, B9, C5, C6, D1 à D4, E3, F2 | au fil des besoins |
 
@@ -673,7 +673,7 @@ A2 a montré que la cible Windows tient, mais rien ne le vérifiera plus si
 personne ne relance la suite à la main. La **phase 2 est faite** : un script
 embarqué appelle les fonctions du header, lit les conteneurs STL, n'écrit que
 là où on l'y autorise, sait où part son temps, et se recharge sans relancer le
-simulateur. La suite utile est donc du côté de Vigie (`scry raven`, routes du
+système observé. La suite utile est donc du côté de Vigie (`scry raven`, routes du
 dispatch générées depuis la configuration), ou de la phase 3.
 
 ---

@@ -85,7 +85,7 @@ Légende de l'état dans SwitchSpy : **fait** (code réel), **ébauche**
 | `PacketInfo` | `raven::Frame` étendu | une seule structure de donnée dans tout RAVEN |
 | `FlowControlMonitor` | `raven::LinkHealth` | il ne contrôle pas le flux, il le **surveille** : le nom actuel promet autre chose |
 | `DataBuffer` | non repris | l'éviction silencieuse est contraire au sans-perte |
-| `logging::Logger`, `ILogSink`, `LOG_INFO` | `raven::log::Logger`, `Sink`, `RAVEN_LOG_INFO` | préfixe pour éviter les collisions de macros dans le simulateur |
+| `logging::Logger`, `ILogSink`, `LOG_INFO` | `raven::log::Logger`, `Sink`, `RAVEN_LOG_INFO` | préfixe pour éviter les collisions de macros dans le système observé |
 | `benchmark::PerformanceMonitor`, `ScopedTimer` | `raven::perf::Stats`, `ScopeTimer` | court, dans son propre espace de noms |
 | `ConfigManager`, `IniParser` | `raven::Ini` (analyseur) + `raven::Config` (valeur, pas de singleton) | la configuration est passée, pas globale : testable |
 | `view::LogPanel`, `PerformancePanel` | `raven::ui::log_panel()`, `perf_panel()` dans `raven-view` | même découpage que `ui.cpp` : des fonctions de dessin |
@@ -278,5 +278,5 @@ suivante, comme pour le logiciel minimal.
    `scry.ini` et l'analyseur existe.
 3. Les **scénarios de SwitchSpy** (capteurs, cotations boursières,
    robotique) sont génériques. Veux-tu les remplacer à terme par des
-   scénarios de simulateur de vol, pour que les tests ressemblent à ton
+   scénarios de système observé, pour que les tests ressemblent à ton
    usage ?
