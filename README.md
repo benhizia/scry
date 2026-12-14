@@ -210,7 +210,6 @@ autotest/                   autotest Python embarqué, séparé du paquet Scry
 scry.ini                    paramétrage local, non versionné
 README.md
 DEVELOPPEMENT.md            environnement Python, packaging, publication
-docs/AMELIORATIONS.md       pistes d'amélioration, priorisées
 Data/                       headers d'essai
 Data/corpus/                corpus rejoué par tests/test_corpus.py, voir son README
 Generated/                  sortie, non versionnée
@@ -818,13 +817,9 @@ garde son état, puisque c'est lui qui continue de tourner.
 
 ---
 
-## 9. Améliorations recommandées
+## 9. Améliorations
 
-Le brainstorm complet, avec l'état des lieux mesuré, trente pistes chiffrées
-en valeur, effort et risque, et une feuille de route en quatre phases, est dans
-[docs/AMELIORATIONS.md](docs/AMELIORATIONS.md).
-
-Faits en tête de liste : la CI Linux et Windows/MSVC (A1), le cache de
+Déjà faits : la CI Linux et Windows/MSVC (A1), le cache de
 parsing par défaut (E1), le filtrage des types, les fonctions du header, les
 vues sur les conteneurs STL, le rechargement à chaud, le budget par tick, la
 liste blanche d'écriture, et le nettoyage (F1).
