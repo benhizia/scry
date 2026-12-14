@@ -158,7 +158,7 @@ Ce qu'il ne faut **plus** faire : `python src/scry/cli.py`. Lancer un fichier
 directement place son répertoire en tête de `sys.path` au lieu de la racine du
 paquet, et les imports `from scry.config import ...` échouent. C'est le message
 `ModuleNotFoundError: No module named 'scry'` classique, et c'est le principal
-changement d'habitude par rapport à ton ancien `python main.py`.
+changement d'habitude par rapport à un `python main.py`.
 
 ---
 
@@ -177,8 +177,7 @@ Deux listes de dépendances finissent toujours par se contredire.
 Règle simple : une nouvelle bibliothèque utilisée par le code va dans
 `pyproject.toml`, puis `pip install -e .` la récupère.
 
-Sur ton poste, l'installation passe par le feed interne, donc rien à faire de
-particulier. Hors ligne :
+Hors ligne :
 
 ```
 pip install -e . --no-index --find-links dependencies --only-binary=:all:
@@ -242,71 +241,7 @@ déjà publiée, donc il faut l'incrémenter avant chaque publication.
 
 ---
 
-## 7. Publier sur le feed Azure Artifacts
-
-### Authentification
-
-```
-pip install twine keyring artifacts-keyring
-```
-
-`artifacts-keyring` gère l'authentification Azure DevOps de façon transparente.
-Un `%USERPROFILE%\.pypirc` déclare le dépôt :
-
-```ini
-[distutils]
-index-servers = PythonPackages
-
-[PythonPackages]
-repository = https://ssog-tfs/tfs/DefaultCollection/_packaging/PythonPackages/pypi/upload
-```
-
-### Publier
-
-```
-python -m build
-twine upload -r PythonPackages --cert "C:\Cert\...RootCA...cer" dist\*
-```
-
-### Le piège Metadata-Version
-
-Ton feed on-prem refuse les métadonnées de version 2.2 et supérieure avec un
-HTTP 400. Les setuptools récents en émettent. Le wheel de Scry sera donc rejeté
-comme l'ont été les dépendances tierces.
-
-Vérifier avant d'uploader :
-
-```
-python -c "import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);n=[x for x in z.namelist() if x.endswith('.dist-info/METADATA')][0];print(z.read(n).decode().splitlines()[0])" dist\scry-0.2.0-py3-none-any.whl
-```
-
-Si la réponse est `Metadata-Version: 2.1`, rien à faire. Sinon, deux sorties :
-
-1. passer le wheel dans le script `downgrade_wheel_metadata.py`, qui réécrit
-   l'en-tête et recalcule le `RECORD` ;
-2. épingler une version de setuptools qui émet encore de la 2.1, en modifiant
-   `[build-system] requires` du `pyproject.toml`. Il faut tester quelle version
-   convient, la bascule ne s'est pas faite sur un numéro rond.
-
-La première option est plus fiable, parce qu'elle ne dépend pas du comportement
-d'un outil tiers susceptible de changer.
-
-### Consommer le paquet publié
-
-Sur un autre poste :
-
-```
-pip install scry
-scry check
-```
-
-Le paquet arrive du feed comme n'importe quelle dépendance. À noter : il faudra
-tout de même castxml et Visual Studio sur la machine cible, puisque ce sont des
-outils externes et non des dépendances Python.
-
----
-
-## 8. Le cycle de travail au quotidien
+## 7. Le cycle de travail au quotidien
 
 Une fois, à la création du poste :
 
@@ -339,7 +274,7 @@ twine upload -r PythonPackages dist\*
 
 ---
 
-## 9. Les erreurs qu'on rencontre les premières semaines
+## 8. Les erreurs qu'on rencontre les premières semaines
 
 **`ModuleNotFoundError: No module named 'scry'`** — le venv n'est pas activé, ou
 `pip install -e .` n'a pas été fait, ou on lance un fichier directement au lieu

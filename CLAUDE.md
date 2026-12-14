@@ -1,6 +1,5 @@
 # Consignes pour Claude Code
 
-- État du projet et travail restant : `docs/PASSATION.md`. À lire en premier.
 - **Scry** (`src/scry`, Python) : outil de build qui lit les headers C++
   (castxml + pygccxml) et génère du code (Jinja), dont la glue et les
   `.rvndesc` de RAVEN (`scry raven`).

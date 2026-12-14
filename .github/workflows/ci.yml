@@ -1,4 +1,4 @@
-# CI de Scry (piste A1 de docs/AMELIORATIONS.md) : la suite complète, sous Linux (g++) et
+# CI de Scry : la suite complète, sous Linux (g++) et
 # sous Windows (cl de Visual Studio, préinstallé sur l'image), avec le vrai castxml.
 #
 # castxml vient de PyPI (paquet « castxml », binaires Linux et Windows) : pas de chemin
