@@ -8,9 +8,7 @@ fonctions de rendu s'exécutent en headless.
 
 ## Origine
 
-`01` à `10` et `test_*` viennent d'InterfaceInspector (dossier `test/`), la
-première tentative de Scry. Ils y étaient traités par castxml, Doxygen et un
-programme C++ compilé à la volée. `11_constructeurs.hpp`, `12_heritage.hpp` et
+`01` à `10` et `test_*` viennent d'un outil antérieur à Scry. `11_constructeurs.hpp`, `12_heritage.hpp` et
 `13_enums_et_anonymes.hpp` sont propres à Scry.
 
 ## Modifications par rapport à l'original

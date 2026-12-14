@@ -1,12 +1,11 @@
-// Scenario 06 de SwitchSpy : structs complexes. Imbrication, tableaux de
+// Scenario 06 : structs complexes. Imbrication, tableaux de
 // structures, tableaux de scalaires, enum, chaine.
 //
-// Les drapeaux sont des ENTIERS MASQUES et non des champs de bits C++ : c'est
-// ainsi que SwitchSpy les declarait, et c'est de toute facon ce que fait un
-// protocole reel, ou la place de chaque bit est fixee par la specification et
+// Les drapeaux sont des ENTIERS MASQUES et non des champs de bits C++ : c'est ce
+// que fait un protocole reel, ou la place de chaque bit est fixee par la specification et
 // non par le compilateur. Le descripteur voit donc un uint32 ordinaire.
 //
-// Aucun static_assert de taille, comme pour les autres scenarios repris :
+// Aucun static_assert de taille, comme pour les autres scenarios :
 // c'est Scry qui verifie le layout.
 #pragma once
 

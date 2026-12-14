@@ -1,6 +1,4 @@
-// Repris de SwitchSpy (InterfaceInspector). Le static_assert d'origine
-// annoncait une taille fausse sur x86-64 (44 et 72 au lieu de 48 et 64) : il
-// est retire, la taille est verifiee par Scry.
+// Aucun static_assert de taille : c'est Scry qui verifie le layout.
 #pragma once
 
 #include <cstdint>

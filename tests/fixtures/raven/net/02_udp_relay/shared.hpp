@@ -1,4 +1,4 @@
-// Scenario 02 de SwitchSpy : relais UDP, integrite verifiee par CRC32 sur
+// Scenario 02 : relais UDP, integrite verifiee par CRC32 sur
 // chaque message. Sans connexion, rien ne garantit ni l'ordre ni l'arrivee :
 // le numero de sequence dit ce qui manque, le CRC dit ce qui est abime.
 // Aucun static_assert de taille, pour la meme raison que les autres

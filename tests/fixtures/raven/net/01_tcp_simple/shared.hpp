@@ -1,8 +1,6 @@
-// Scenario 01 de SwitchSpy : relais TCP simple, integrite des structs.
+// Scenario 01 : relais TCP simple, integrite des structs.
 // Deux types, un par sens : A envoie des commandes, B repond des acquittements.
-// Comme pour les scenarios 03 et 04, aucun static_assert de taille : ceux
-// d'origine annoncaient des tailles fausses sur x86-64, et c'est Scry qui
-// verifie le layout.
+// Aucun static_assert de taille : c'est Scry qui verifie le layout.
 #pragma once
 
 #include <cstdint>

@@ -1,6 +1,6 @@
 """Corpus de headers varies, passe par le vrai castxml et le vrai compilateur.
 
-Data/corpus reprend les headers d'essai d'InterfaceInspector : heritage,
+Data/corpus rassemble des headers d'essai : heritage,
 templates, packing, types imbriques, statiques et amis, RAII, interfaces,
 C++ moderne, commentaires. Pour chacun, avec et sans membres non publics :
 

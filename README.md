@@ -449,9 +449,7 @@ Les deux sont concaténés. Un `//` dans une chaîne d'initialisation n'ouvre pa
 de commentaire, et un `///<` seul sur sa ligne n'est pas attribué au membre
 suivant. `[introspection] comments = false` désactive la lecture.
 
-Approche reprise d'InterfaceInspector, qui passait par Doxygen après avoir
-réécrit les commentaires du header dans une copie temporaire. Ici ni Doxygen ni
-réécriture : la position donnée par castxml suffit.
+Ni Doxygen ni réécriture du header : la position donnée par castxml suffit.
 
 ### Piège castxml
 
