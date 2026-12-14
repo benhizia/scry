@@ -57,6 +57,9 @@ def _kind(fld: model.Field, type_name: str, char_unsigned: bool = False) -> str:
     Un champ de bits prend la nature de son type declare (uint32_t mode : 3 est un
     uint) ; sa ligne 'bits' dit ou il se trouve dans son unite de stockage.
     'char' seul a le signe de la cible (char_unsigned : voir Config.char_unsigned).
+    const et volatile ne changent rien : 'float volatile' est un float (avant, il
+    devenait un int, et le lecteur affichait le motif binaire du flottant).
+    wchar_t suit sa taille : 2 octets non signes sous Windows, 4 signes ailleurs.
     """
     if fld.kind == model.ENUM:
         # Type sous-jacent non signe : nature uint, avec son enum. Un lecteur qui
@@ -64,14 +67,23 @@ def _kind(fld: model.Field, type_name: str, char_unsigned: bool = False) -> str:
         return "uint" if fld.enum_unsigned else "enum"
     if fld.kind == model.POINTER:
         return "pointer"
-    t = type_name.replace("::", " ").replace("std ", "").strip()
+    if fld.kind in model.AGGREGATES or fld.kind == model.UNKNOWN:
+        # Objet sans membre visible (classe aux membres prives, base sans donnee
+        # publique, std::string) ou type non reconnu : un bloc d'octets. Avant, un
+        # « int » de 32 ou 40 octets, que le lecteur ne peut pas decoder.
+        return "other"
+    size = model.element_size(fld)
+    t = model.canonical_type(type_name, size).replace("::", " ").replace("std ", "").strip()
     if t == "bool":
         return "bool"
     if t in ("float", "double", "long double"):
         return "float"
     if t == "char":
         return "uint" if char_unsigned else "int"
-    if "unsigned" in t or t.startswith("uint") or t in ("size_t", "char16_t", "char32_t"):
+    if t == "wchar_t":
+        return "uint" if size == 2 else "int"
+    if "unsigned" in t or t.startswith("uint") \
+            or t in ("size_t", "char8_t", "char16_t", "char32_t"):
         return "uint"
     return "int"
 
@@ -201,6 +213,11 @@ class _Builder(object):
                 # Tableau de structures sans membres decrits (plusieurs
                 # dimensions) : un bloc d'octets, plutot que des « int » faux.
                 count, esize = 1, fld.size or 0
+        elif fld.kind == model.ARRAY:
+            # Tableau de taille nulle ou flexible ('uint8_t charge[]', en fin d'un
+            # message de taille variable) : rien dans la structure, un bloc vide.
+            # Avant, un « uint » de 0 octet.
+            count, esize, kind = 1, 0, "other"
         else:
             count, esize = 1, fld.size or 0
             kind = _kind(fld, fld.type_name, self.char_unsigned)
@@ -297,6 +314,24 @@ def select_channels(variables: List[model.Variable], names: List[str]) -> List[m
     return [by_name[n] for n in names]
 
 
+def _short_name(qualified: str) -> str:
+    """Dernier segment d'un nom qualifie, hors des arguments de template :
+    'ns::Box<ns::A, 8>' donne 'Box<ns::A, 8>' (split('::') donnait 'A, 8>')."""
+    depth, start, i = 0, 0, 0
+    while i < len(qualified):
+        c = qualified[i]
+        if c == "<":
+            depth += 1
+        elif c == ">":
+            depth -= 1
+        elif depth == 0 and qualified.startswith("::", i):
+            start = i + 2
+            i += 2
+            continue
+        i += 1
+    return qualified[start:]
+
+
 def select_types(structs: List[model.Struct], names: List[str]) -> List[model.Variable]:
     """Structures retenues comme canaux : pour le mode reseau, ou un message
     transporte une struct entiere et non une variable globale. Le canal porte
@@ -304,7 +339,7 @@ def select_types(structs: List[model.Struct], names: List[str]) -> List[model.Va
     by_name = {st.name: st for st in structs}
     short = {}   # nom court -> noms qualifies
     for st in structs:
-        short.setdefault(st.name.split("::")[-1], []).append(st.name)
+        short.setdefault(_short_name(st.name), []).append(st.name)
     for n, qualified in short.items():
         if n not in by_name and len(qualified) == 1:
             by_name[n] = by_name[qualified[0]]
@@ -324,7 +359,7 @@ def select_types(structs: List[model.Struct], names: List[str]) -> List[model.Va
             raise ValueError("taille inconnue pour %s" % n)
         root = model.Field(name=n, type_name=st.name, kind=model.STRUCT, size=st.size,
                            qualified_type=st.name, children=st.fields)
-        out.append(model.Variable(name=n.split("::")[-1], qualified_name=st.name, field=root))
+        out.append(model.Variable(name=_short_name(n), qualified_name=st.name, field=root))
     return out
 
 

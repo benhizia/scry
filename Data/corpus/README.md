@@ -8,8 +8,8 @@ fonctions de rendu s'exécutent en headless.
 
 ## Origine
 
-`01` à `10` et `test_*` viennent d'un outil antérieur à Scry. `11_constructeurs.hpp`, `12_heritage.hpp` et
-`13_enums_et_anonymes.hpp` sont propres à Scry.
+`01` à `10` et `test_*` viennent d'un outil antérieur à Scry. `11_constructeurs.hpp`, `12_heritage.hpp`,
+`13_enums_et_anonymes.hpp` et `14_qualifies.hpp` sont propres à Scry.
 
 ## Modifications par rapport à l'original
 
@@ -37,3 +37,8 @@ de MSVC. Ils ont été complétés, sans toucher aux types :
   le détecte via castxml, récursivement sur les bases et les membres.
 - Le C++ généré produisait des avertissements `unused` sur une structure sans
   membre visible.
+- Les membres `const` et `volatile` (`14_qualifies.hpp`, revue du 14 décembre
+  2026) : pygccxml écrit `float volatile`, que rien ne reconnaissait. Le `.rvndesc`
+  les décrivait comme des entiers, l'IHM Python et le visualiseur n'en affichaient
+  pas la valeur, et les bindings pybind11 d'un tableau `const` ou `volatile` ne
+  compilaient pas, ni donc le module entier.

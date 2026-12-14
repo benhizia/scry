@@ -146,3 +146,12 @@ def test_valeurs_par_defaut(tmp_path):
 
 def test_compilateur_insensible_a_la_casse(tmp_path):
     assert _cfg(tmp_path, "[castxml]\ncompiler = GCC\n").compiler == "gcc"
+
+
+def test_scry_ini_avec_bom(tmp_path):
+    """Bloc-notes et Visual Studio enregistrent souvent en UTF-8 avec BOM : le BOM
+    collait a '[paths]' et la lecture echouait (« File contains no section headers »)."""
+    ini = tmp_path / "scry.ini"
+    ini.write_text("[codegen]\nnamespace = avec_bom\n", encoding="utf-8-sig")
+    assert ini.read_bytes()[:3] == b"\xef\xbb\xbf"
+    assert load_config(ini).cpp_namespace == "avec_bom"

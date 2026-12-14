@@ -169,3 +169,11 @@ def test_demo_buffer_vide_si_taille_inconnue():
 def test_demo_buffer_est_deterministe():
     s = Struct(name="S", size=64)
     assert memory.make_demo_buffer(s) == memory.make_demo_buffer(s)
+
+
+def test_membres_const_et_volatile_decodes():
+    """'float volatile', 'bool const' : decodes comme le type nu (avant : aucune valeur)."""
+    payload = _struct.pack("<f?xH", 2.5, True, 513)
+    assert memory.decode(src(payload), field("v", 0, 4, type_name="float volatile")) == "2.5"
+    assert memory.decode(src(payload), field("b", 4, 1, type_name="bool const")) == "true"
+    assert memory.decode(src(payload), field("n", 6, 2, type_name="::uint16_t volatile")) == "513"

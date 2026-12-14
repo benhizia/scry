@@ -1002,7 +1002,9 @@ class Binder(object):
         return None, "type non gere (%s)" % f.type_name
 
     def _array(self, t, f, al, c, name, py):
-        w = self.can_write("%s::%s" % (t.qualified or t.key, name))
+        # Tableau const : jamais de setter (char_set et numeric_assign ecriraient dans un
+        # objet const), quelle que soit la liste blanche.
+        w = self.can_write("%s::%s" % (t.qualified or t.key, name)) and not f.is_const
         if f.children:
             elem = f.children[0]
             key = (elem.qualified_type if elem.qualified_type and not _is_std(elem.qualified_type)

@@ -319,7 +319,10 @@ def load_config(path=None, force_reload: bool = False) -> Config:
     # compilateur) ferait sinon lever InterpolationSyntaxError a la lecture.
     cp = configparser.ConfigParser(interpolation=None)
     if source is not None:
-        cp.read(source, encoding="utf-8")
+        # utf-8-sig : un scry.ini enregistre avec BOM (Bloc-notes, Visual Studio) se lit
+        # comme les autres ; en utf-8, le BOM collait a '[paths]' et la lecture echouait
+        # sur « File contains no section headers ».
+        cp.read(source, encoding="utf-8-sig")
         root = source.parent
     else:
         root = Path.cwd()

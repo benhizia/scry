@@ -43,11 +43,13 @@ namespace {{ namespace }} {
 // l'objet : il recoit une base et lit par offset, que la base vienne d'une
 // instance locale, d'une memoire partagee ou d'un buffer reseau.
 // -----------------------------------------------------------------------------
+// T peut etre qualifie ('float volatile', 'std::uint16_t const') : on lit le type nu,
+// memcpy ne peut pas ecrire dans un objet const ou volatile.
 template <typename T>
-inline T read_at(const std::uint8_t* base, std::size_t offset)
+inline typename std::remove_cv<T>::type read_at(const std::uint8_t* base, std::size_t offset)
 {
-    T value{};
-    std::memcpy(&value, base + offset, sizeof(T));
+    typename std::remove_cv<T>::type value{};
+    std::memcpy(&value, base + offset, sizeof(value));
     return value;
 }
 

@@ -33,7 +33,7 @@ def _castxml() -> Optional[str]:
     ini = ROOT / "scry.ini"
     if ini.is_file():
         parser = configparser.ConfigParser()
-        parser.read(ini, encoding="utf-8")
+        parser.read(ini, encoding="utf-8-sig")
         candidates.append(parser.get("paths", "castxml", fallback="").strip())
     for candidate in candidates:
         if not candidate:
