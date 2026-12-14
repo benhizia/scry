@@ -146,11 +146,11 @@ Les scénarios s'exécutent l'un après l'autre : d'abord les fichiers
 déclaration. `Runner(select="vol")` ne lance que ceux dont le nom ou un tag
 contient `vol` ; la démo passe ses arguments à ce filtre.
 
-## Mettre un scénario au point sans relancer le simulateur
+## Mettre un scénario au point sans relancer le système observé
 
 C'est le mode **veille**. L'autotest ne se déclare plus terminé : il surveille
 la date des fichiers `test_*.py` et rejoue une passe complète dès qu'un seul
-change. On corrige, on enregistre, ça rejoue dans la seconde — et le simulateur
+change. On corrige, on enregistre, ça rejoue dans la seconde — et le système observé
 garde tout son état, puisque c'est l'application qui continue de tourner.
 
 ```cpp

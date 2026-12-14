@@ -38,7 +38,7 @@ Pour voir les boîtes, il faut séparer quatre rôles qui sont aujourd'hui mêl�
 
 | Rôle | Question à laquelle il répond | Exemples |
 |---|---|---|
-| **Producteur** | qui possède la mémoire C++ ? | le simulateur, `scry producer`, un rejeu |
+| **Producteur** | qui possède la mémoire C++ ? | le système observé, `scry producer`, un rejeu |
 | **Émetteur** (*sink*) | comment les octets quittent le producteur ? | segment SHM seqlock, serveur TCP, enregistreur fichier |
 | **Source** | comment un consommateur récupère les octets ? | lecteur SHM, client TCP, lecteur de fichier, démo |
 | **Consommateur** | que fait-on des octets ? | `scry watch`, IHM, visualiseur, analyse, enregistrement |
@@ -60,8 +60,8 @@ Et deux éléments partagés par tous :
 
 ```mermaid
 flowchart LR
-    subgraph PROD["Processus producteur (simulateur)"]
-        MEM["Structs C++ en mémoire<br/>(sim::g_etat, ...)"]
+    subgraph PROD["Processus producteur (système observé)"]
+        MEM["Structs C++ en mémoire<br/>(app::g_etat, ...)"]
         PUB["scry::Publisher<br/>fabrique les trames"]
         MEM --> PUB
     end
@@ -119,13 +119,13 @@ flowchart LR
 ### Le relais : une source branchée sur un émetteur
 
 Un même processus peut lire d'un côté et réémettre de l'autre. C'est ce qui
-répond au cas « grosse SHM sur la machine du simulateur, visualisation sur un
-autre poste », sans toucher au simulateur :
+répond au cas « grosse SHM sur la machine du système observé, visualisation sur un
+autre poste », sans toucher au système observé :
 
 ```mermaid
 flowchart LR
-    subgraph M1["Machine du simulateur"]
-        SIM["Simulateur<br/>(écrit sa grosse SHM,<br/>non modifié)"] --> SHM[("SHM")]
+    subgraph M1["Machine du système observé"]
+        SIM["Système observé<br/>(écrit sa grosse SHM,<br/>non modifié)"] --> SHM[("SHM")]
         SHM --> RELAY["scry relay<br/>shmraw:// → tcp://"]
     end
     RELAY == "TCP : seulement les canaux<br/>demandés, en deltas" ==> V1["Poste A : IHM"]
@@ -137,12 +137,12 @@ flowchart LR
 ### Ce qui n'est pas une source : le Python embarqué
 
 Le Python embarqué (bindings pybind11) n'est **pas** dans ce schéma, et c'est
-voulu. Il vit dans le processus du simulateur et touche la mémoire par
+voulu. Il vit dans le processus du système observé et touche la mémoire par
 pointeur, sans trame ni copie. Les deux chemins se complètent :
 
 | | Python embarqué | Sources et trames |
 |---|---|---|
-| Où | dans le processus du simulateur | dans un autre processus, un autre poste, ou plus tard |
+| Où | dans le processus du système observé | dans un autre processus, un autre poste, ou plus tard |
 | Accès | pointeur direct, lecture et écriture | copie cohérente, lecture seule par défaut |
 | Coût | ~100 ns par accès | une copie par trame |
 | Usage | piloter, tester dans le cycle | observer, enregistrer, rejouer |
@@ -168,8 +168,8 @@ généralise en une trame commune :
 | `payload_size` | 4 | taille de la charge qui suit |
 | charge | *n* | octets bruts de la structure, ou delta |
 
-Un **canal** est une instance d'une structure : `sim::g_etat`,
-`sim::g_capteurs[3]`, ou une région d'une grosse SHM. Chaque source annonce
+Un **canal** est une instance d'une structure : `app::g_etat`,
+`app::g_capteurs[3]`, ou une région d'une grosse SHM. Chaque source annonce
 son **catalogue** (canaux, nom de type, taille, `layout_hash`), que le
 consommateur rapproche du modèle, comme `scry watch` le fait déjà avec
 `pick_struct`.
@@ -259,7 +259,7 @@ leviers, par ordre d'efficacité :
 
 ### Le cas de la grosse SHM écrite par un tiers
 
-C'est le cas le plus délicat, et probablement le tien : le simulateur écrit sa
+C'est le cas le plus délicat, et probablement le tien : le système observé écrit sa
 propre SHM, sans en-tête Scry ni seqlock.
 
 - **Où sont les structures ?** Si la SHM est elle-même décrite par une struct
@@ -274,15 +274,15 @@ propre SHM, sans en-tête Scry ni seqlock.
     différent ; coût ×2, ne garantit rien si l'écrivain est plus rapide ;
   - **compteur de l'application** : si la struct a déjà un compteur de trame
     (`frame_counter`), s'en servir comme séquence de seqlock
-    (`seq_field = sim::BlocPartage.frame_counter`). C'est souvent le cas dans
-    les simulateurs, et c'est gratuit.
+    (`seq_field = app::BlocPartage.frame_counter`). C'est souvent le cas dans
+    les systèmes observés, et c'est gratuit.
 - **Coût de copie** : ne copier que les régions abonnées, jamais les 50 Mo.
 
 ---
 
 ## 7. Qui attend qui : la contre-pression
 
-C'est le point qui fait échouer ces architectures en pratique. **Le simulateur
+C'est le point qui fait échouer ces architectures en pratique. **Le système observé
 ne doit jamais attendre un consommateur.** Chaque émetteur a donc une
 politique explicite :
 
@@ -292,7 +292,7 @@ politique explicite :
 | TCP vers une IHM | **dernière valeur** : une boîte aux lettres par canal, un fil d'envoi ; si la trame précédente n'est pas partie, elle est remplacée | un client lent voit moins de trames, jamais de retard qui s'accumule |
 | Fichier d'enregistrement | **tout garder** : file d'attente et fil d'écriture ; si le disque ne suit pas, compter les trames perdues et le signaler | un enregistrement troué doit se savoir |
 
-L'envoi TCP ne se fait jamais dans le fil du simulateur : `Publisher::publish`
+L'envoi TCP ne se fait jamais dans le fil du système observé : `Publisher::publish`
 dépose la trame et rend la main, comme aujourd'hui en SHM.
 
 ---
@@ -318,7 +318,7 @@ Deux choix qui comptent :
   trames comme en direct. L'IHM peut ajouter une barre de temps quand la
   source se déclare « navigable ».
 
-Le rejeu vers le simulateur (réinjecter des entrées enregistrées) est un autre
+Le rejeu vers le système observé (réinjecter des entrées enregistrées) est un autre
 usage. Il passe par un émetteur vers la SHM ou par un script embarqué, pas par
 une source.
 
@@ -329,8 +329,8 @@ une source.
 ### Côté Python
 
 - **Sélection par URI.** Une option commune à `watch`, `ui`, `record` :
-  `--source tcp://sim-pc:5555`, `shm://scry_demo`,
-  `shmraw://BlocSim?type=sim::BlocPartage`, `file://vols/vol_12.scry?speed=2`,
+  `--source tcp://poste-a:5555`, `shm://scry_demo`,
+  `shmraw://BlocPartage?type=app::BlocPartage`, `file://vols/vol_12.scry?speed=2`,
   `demo://`.
 - **Découverte par points d'entrée** (`importlib.metadata`, groupe
   `scry.sources`). Le schéma de l'URI choisit le plugin. Un plugin interne
@@ -400,17 +400,17 @@ Aucune étape ne casse l'existant ; chacune apporte un usage.
 | 1. Refonte interne | interface `Source` et `Sink`, magasin de trames, adaptateur `MemorySource` ; la SHM actuelle et la démo deviennent les deux premiers plugins ; `--source URI` | rien de visible, mais tout le reste |
 | 2. Fichier | format de trames, `scry record`, source `file://` avec lecture, pause, vitesse | enregistrer et rejouer un vol (piste B7 du rapport) |
 | 3. TCP | émetteur et source TCP, catalogue, abonnements, politique « dernière valeur » ; `scry relay` | visualiser depuis un autre poste |
-| 4. Grosse SHM tierce | source `shmraw://`, canaux tirés du modèle, politiques de cohérence | brancher Scry sur la SHM existante du simulateur |
+| 4. Grosse SHM tierce | source `shmraw://`, canaux tirés du modèle, politiques de cohérence | brancher Scry sur la SHM existante du système observé |
 | 5. Gros volumes | deltas par pages, trames clés, décimation, LZ4 | SHM de dizaines de Mo à travers le réseau |
 | 6. Options | UDP découpé, multicast, plugins tiers, DLL | au besoin |
 
 **À trancher avant de commencer** :
 
-1. Quelle taille fait la SHM du simulateur, et qui l'écrit ? Si c'est le
-   simulateur lui-même avec son propre layout, l'étape 4 passe devant l'étape 3.
+1. Quelle taille fait la SHM du système observé, et qui l'écrit ? Si c'est le
+   système observé lui-même avec son propre layout, l'étape 4 passe devant l'étape 3.
 2. Existe-t-il déjà un compteur de trame dans cette SHM ? Il réglerait la
    cohérence gratuitement.
 3. Réseau visé : même baie, même bâtiment, VPN ? Débit disponible ?
 4. Le rejeu doit-il seulement se regarder, ou aussi réinjecter des entrées
-   dans le simulateur ?
+   dans le système observé ?
 5. Des protocoles maison existent-ils déjà à brancher comme plugins ?

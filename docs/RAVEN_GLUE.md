@@ -69,14 +69,14 @@ par type**, jamais par du code par plugin :
 ```
                  écrit à la main, une fois          généré par Scry, par projet
                ┌──────────────────────────┐      ┌──────────────────────────────┐
-  RAVEN        │ raven/descriptor.h       │◄─────│ sim_a.rvndesc                │
+  RAVEN        │ raven/descriptor.h       │◄─────│ app_a.rvndesc                │
   (contrat)    │ raven/producer.h         │      │   tables types/champs/canaux │
                └──────────────────────────┘      │   chargé au démarrage        │
                ┌──────────────────────────┐      │ raven_codecs.gen.cpp (opt.)  │
   raven.exe    │ plugins : Shm, Tcp, Mcast│      └──────────────────────────────┘
   (générique)  │ File, Mitm ; Recorder,   │      ┌──────────────────────────────┐
                │ Sentinel, Relocator      │      │ raven_publish.gen.cpp        │
-               └──────────────────────────┘      │   compilé dans le SIMULATEUR │
+               └──────────────────────────┘      │   compilé dans le SYSTÈME OBSERVÉ │
                ┌──────────────────────────┐      │   static_assert + collecte   │
   raven-view   │ ui::FieldTree, widgets,  │      └──────────────────────────────┘
   (générique)  │ lecteur .rvn             │
@@ -95,7 +95,7 @@ par type**, jamais par du code par plugin :
 ## 3. Le projet d'exemple
 
 ```cpp
-// sim/etat.h : headers du simulateur (tiers ou maison)
+// app/etat.h : headers du système observé (tiers ou maison)
 struct Position {
     double lat;          ///< [deg]
     double lon;          ///< [deg]
@@ -196,7 +196,7 @@ struct TypeDesc {
 
 enum class Placement : uint8_t {
     Contiguous,   // une région de SHM, offset connu
-    Scattered     // collecté par le simulateur (raven_publish.gen.cpp)
+    Scattered     // collecté par le système observé (raven_publish.gen.cpp)
 };
 
 struct ChannelDesc {
@@ -229,15 +229,15 @@ struct Descriptor {
 ## 5. Généré par Scry, côté RAVEN : le descripteur `.rvndesc`
 
 Des données pures : aucun include des headers du projet. Scry les écrit dans
-un fichier `sim_a.rvndesc` que `raven.exe` et `raven-view.exe` chargent au
+un fichier `app_a.rvndesc` que `raven.exe` et `raven-view.exe` chargent au
 démarrage ; aucun des deux n'est recompilé quand un header change (voir § 11).
 Le contenu est montré ci-dessous sous forme de tables C++, pour la
 lisibilité : c'est exactement ce que `Descriptor::deserialize` reconstruit en
 mémoire.
 
 ```cpp
-// Contenu de sim_a.rvndesc, vu comme des tables C++.
-// GÉNÉRÉ PAR SCRY. Source : sim/etat.h, layout_hash vérifié.
+// Contenu de app_a.rvndesc, vu comme des tables C++.
+// GÉNÉRÉ PAR SCRY. Source : app/etat.h, layout_hash vérifié.
 #include <raven/descriptor.h>
 namespace raven::gen {
 
@@ -293,9 +293,9 @@ et les enums de leurs déclarations : rien n'est saisi à la main.
 
 ---
 
-## 6. Généré par Scry, côté simulateur : `raven_publish.gen.cpp`
+## 6. Généré par Scry, côté système observé : `raven_publish.gen.cpp`
 
-C'est la seule glue compilée **dans le simulateur**. Elle inclut les vrais
+C'est la seule glue compilée **dans le système observé**. Elle inclut les vrais
 headers, donc c'est ici que le layout est vérifié par le vrai compilateur. Elle
 s'appuie sur `raven/producer.h` : un petit header de RAVEN, sans dépendance,
 qui gère la fenêtre SHM, le compteur de cycle et la signalisation de fin de
@@ -303,10 +303,10 @@ cycle.
 
 ```cpp
 // GÉNÉRÉ PAR SCRY, ne pas modifier.
-#include "sim/etat.h"
+#include "app/etat.h"
 #include <raven/producer.h>
 
-// 1. Le layout compilé est celui que décrit sim_a.rvndesc.
+// 1. Le layout compilé est celui que décrit app_a.rvndesc.
 static_assert(sizeof(FlightState) == 56, "FlightState a changé : relancer scry");
 static_assert(offsetof(FlightState, pos) + offsetof(Position, alt) == 24, "");
 static_assert(offsetof(FlightState, gear_down) == 33, "");
@@ -336,11 +336,11 @@ void publish(raven::ProducerWindow& w, uint64_t cycle)
 } // namespace raven::gen
 ```
 
-Côté simulateur, l'intégration tient en une ligne :
+Côté système observé, l'intégration tient en une ligne :
 
 ```cpp
-// boucle 20 ms du simulateur, écrite à la main
-void Simulateur::step() {
+// boucle temps réel du système observé, écrite à la main
+void Systeme::step() {
     modele_.calcule();
     raven::gen::publish(fenetre_raven_, ++cycle_);
 }
@@ -520,10 +520,10 @@ enums, tableaux, adresses et seuils viennent du descripteur.
 ## 9. Deux exécutables : `raven.exe` et `raven-view.exe`
 
 ```
-                     sim_a.rvndesc (Scry)
+                     app_a.rvndesc (Scry)
                       │             │
                       ▼             ▼
- simulateur ──SHM──► raven.exe ──────────────► raven-view.exe
+ système observé ──SHM──► raven.exe ──────────────► raven-view.exe
  réseau ───────────►  acquérir      instantanés    arbre imgui paresseux
  fichier .rvn ─────►  vérifier      + journal      courbes, navigation
                       enregistrer   sentinelles    ▲
@@ -590,9 +590,9 @@ public:
 
 | Artefact | Écrit par | Compilé dans | Connaît les types du projet ? | Change quand |
 |---|---|---|---|---|
-| `raven/descriptor.h`, `raven/producer.h` | RAVEN, à la main | RAVEN ; simulateur (`producer.h`) | non | le contrat évolue (versionné) |
-| `sim_a.rvndesc` | **Scry** | aucun : chargé par `raven.exe` et `raven-view.exe` | sous forme de données | un header change |
-| `raven_publish.gen.cpp` | **Scry** | simulateur | oui (inclut les headers) | un header ou la liste des canaux change |
+| `raven/descriptor.h`, `raven/producer.h` | RAVEN, à la main | RAVEN ; système observé (`producer.h`) | non | le contrat évolue (versionné) |
+| `app_a.rvndesc` | **Scry** | aucun : chargé par `raven.exe` et `raven-view.exe` | sous forme de données | un header change |
+| `raven_publish.gen.cpp` | **Scry** | système observé | oui (inclut les headers) | un header ou la liste des canaux change |
 | `raven_codecs.gen.cpp` (optionnel) | **Scry** | RAVEN, plugins réseau | oui, par type | un header change |
 | Plugins `ISource` | RAVEN, à la main | `raven.exe` | non | on ajoute un transport |
 | Recorder, Sentinel, Relocator, Publisher | RAVEN, à la main | `raven.exe` | non | jamais pour un nouveau projet |
@@ -617,12 +617,12 @@ C'est la piste D5 de [AMELIORATIONS.md](AMELIORATIONS.md), précisée.
 ## 11. À trancher
 
 1. ~~Descripteur compilé ou chargé ?~~ **Tranché : chargé.** Scry génère
-   `sim_a.rvndesc`, lu au démarrage par `raven.exe` et `raven-view.exe`. Le
+   `app_a.rvndesc`, lu au démarrage par `raven.exe` et `raven-view.exe`. Le
    même exécutable sert tous les projets ; un header modifié impose seulement
    de relancer Scry. Le code de chargement existe de toute façon pour relire
    le descripteur en tête d'un `.rvn`, et le `layout_hash` de chaque trame
    couvre le risque d'un descripteur qui ne correspond pas.
-2. **Où vit `raven/producer.h`** : dans RAVEN, vendu au simulateur, ou copié
+2. **Où vit `raven/producer.h`** : dans RAVEN, vendu au système observé, ou copié
    par Scry à côté de la glue ? Dans les deux cas, il doit rester un header
    seul, sans dépendance.
 3. **Granularité des canaux** : une variable racine par canal, ou des

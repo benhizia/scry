@@ -123,13 +123,13 @@ Le filtre s'applique dans le parsing, donc **toutes** les commandes en
 héritent : ce qui est écarté n'est ni affiché, ni exporté, ni généré.
 
 ```
-scry dump -t "sim::*" -x "*::detail::*"      # motifs glob sur le nom qualifié
+scry dump -t "app::*" -x "*::detail::*"      # motifs glob sur le nom qualifié
 ```
 
 Les mêmes motifs se figent dans `scry.ini`, en `[introspection] include_types`
 et `exclude_types` ; `exclude` l'emporte toujours sur `include`. Un motif sans
-joker garde aussi les types imbriqués de celui qu'il nomme : `-t sim::Etat`
-conserve `sim::Etat::Interne`.
+joker garde aussi les types imbriqués de celui qu'il nomme : `-t app::Etat`
+conserve `app::Etat::Interne`.
 
 Dans l'IHM, le champ au-dessus de la liste des structures filtre **l'affichage**
 seulement, par texte ou par motif ; sa valeur de départ est `[ui] type_filter`.
@@ -617,7 +617,7 @@ offset reste valide, pas le déréférencement.
 
 ## 8. Python embarqué : bindings pybind11 générés
 
-Cas visé : une application C++ (un simulateur par exemple) embarque un
+Cas visé : une application C++ (un système observé par exemple) embarque un
 interpréteur Python, et des scripts lisent et modifient ses interfaces **dans
 son propre cycle**, sans IPC ni copie. Tout le code de liaison est généré par
 Scry depuis les headers, sans les modifier :
@@ -641,17 +641,17 @@ complet, `autotest_embed.h`) :
 extern Etat g_etat;               // dans interfaces.h, défini par l'appli
 py::scoped_interpreter python;    // une fois
 py::object step = py::module_::import("script").attr("step");
-for (;;) { simulation(); step(); }
+for (;;) { cycle(); step(); }
 ```
 
 ```python
 import sut
-etat = sut.sim.g_etat          # vue typée sur sim::g_etat : aucune copie
+etat = sut.app.g_etat          # vue typée sur app::g_etat : aucune copie
 def step():
     etat.moteur.regime += 10   # écrit dans la mémoire C++
-    sut.sim.g_temps            # scalaire global : relu à chaque accès
+    sut.app.g_temps            # scalaire global : relu à chaque accès
     etat.moteur.couper()       # méthode du header, appelée en place
-    sut.sim.regler(sut.sim.Mode.Vol)   # fonction libre du header
+    sut.app.regler(sut.app.Mode.Vol)   # fonction libre du header
 ```
 
 ### Appeler les fonctions du header
@@ -664,9 +664,9 @@ par leur signature exacte, et une méthode qui rend une référence rend une
 **vue**, pas une copie :
 
 ```python
-moteur = sut.sim.moteur_courant()   # sim::Moteur& : vue sur l'objet du C++
-moteur.regime = 99.0                # écrit dans le simulateur
-assert sut.sim.g_moteur.regime == 99.0
+moteur = sut.app.moteur_courant()   # app::Moteur& : vue sur l'objet du C++
+moteur.regime = 99.0                # écrit dans le système observé
+assert sut.app.g_moteur.regime == 99.0
 ```
 
 Une seule règle à retenir sur ce qui est lié : **il faut que la définition soit
@@ -679,7 +679,7 @@ qu'on déclare assumer l'édition de liens.
 
 ```ini
 [pybind]
-functions = sim::*; sim::compute_trim   ; le motif large ne suffit pas pour la seconde
+functions = app::*; app::compute_trim   ; le motif large ne suffit pas pour la seconde
 hide_functions = *::detail::*
 ```
 
@@ -705,7 +705,7 @@ Les interfaces réelles en sont pleines. En Python embarqué, même processus,
 
 ```ini
 [pybind]
-spans = sim::Plan::wps: nb_wps
+spans = app::Plan::wps: nb_wps
 ```
 
 Rien ne permet de deviner qu'un pointeur et un entier voisins vont ensemble, ni
@@ -722,7 +722,7 @@ le build de l'application.
 - une vue **numpy**, et `ArrayView` sur un span, tiennent une adresse. Elles
   sont refaites à chaque accès à l'attribut, ce qui suffit à l'usage normal
   (`plan.gains[2] = 1.0`), mais il ne faut **pas** les garder au-delà d'une
-  modification du C++ : `g = plan.gains` puis un `resize()` côté simulateur, et
+  modification du C++ : `g = plan.gains` puis un `resize()` côté système observé, et
   `g` pointe dans le vide.
 
 ### Interdire l'écriture là où elle n'a rien à faire
@@ -732,7 +732,7 @@ modèle de vol comprises, qu'il ne devrait qu'observer. Deux garde-fous :
 
 ```ini
 [pybind]
-writable = sim::inputs::*; sim::Etat::consigne   ; tout le reste sans setter
+writable = app::inputs::*; app::Etat::consigne   ; tout le reste sans setter
 read_only = false                                 ; ou bien : rien du tout
 ```
 
@@ -750,8 +750,8 @@ vecteurs perdent aussi `__setitem__`, car remplacer un élément entier est une
 **Une limite à connaître : la granularité est le type et son membre, jamais un
 chemin.** Il n'y a qu'une classe Python par type C++, donc si `a` et `b` sont
 du même type, on ne peut pas rendre `a.x` inscriptible et `b.x` en lecture
-seule. En pratique on nomme des namespaces d'entrées (`sim::inputs::*`) ou des
-membres précis d'un type (`sim::Etat::consigne`), et cela suffit.
+seule. En pratique on nomme des namespaces d'entrées (`app::inputs::*`) ou des
+membres précis d'un type (`app::Etat::consigne`), et cela suffit.
 
 Deux cas restent écartés, dits en commentaire : `std::vector<bool>`, qui est une
 spécialisation à champs de bits sans `data()`, et un `std::vector` **const**
@@ -761,7 +761,7 @@ sa vue numpy n'est pas inscriptible. Ni `append` ni `resize` depuis Python : la
 taille d'un vecteur de structures ne change que du côté C++.
 
 **Ce que Python voit.** Une variable globale devient une propriété du module
-de son namespace (`sim::g_etat` → `sut.sim.g_etat`). Une structure est une vue
+de son namespace (`app::g_etat` → `sut.app.g_etat`). Une structure est une vue
 par référence, un scalaire ou une enum se lit et s'écrit en place. Un tableau
 numérique est une vue numpy sans copie, un tableau de structures une séquence
 d'éléments par référence, un `char[N]` une `str` dont la longueur est vérifiée.
@@ -785,14 +785,14 @@ grandeur) :
 | Accès | Coût |
 |---|---|
 | élément d'une vue numpy (`v[1] = 2.0`) | ~60 ns |
-| lecture d'une globale scalaire (`sut.sim.g_temps`) | ~110 ns |
+| lecture d'une globale scalaire (`sut.app.g_temps`) | ~110 ns |
 | membre d'une vue gardée (`etat.mode = 1`) | ~220 ns |
-| chemin complet (`sut.sim.g_etat.mode = 1`) | ~360 ns |
+| chemin complet (`sut.app.g_etat.mode = 1`) | ~360 ns |
 | écriture d'une globale scalaire | ~420 ns |
 | un cycle type : 5 lectures, 5 écritures, un pointeur suivi | ~4 µs |
 
 Dans une boucle de 20 ms, c'est négligeable. Pour les scripts chauds, garder
-les vues dans des variables (`etat = sut.sim.g_etat`) plutôt que de refaire
+les vues dans des variables (`etat = sut.app.g_etat`) plutôt que de refaire
 le chemin à chaque cycle.
 
 **Garde-fous.** Le header généré inclut les `static_assert` d'ABI : il ne
@@ -812,8 +812,8 @@ par le séquenceur de l'application. `autotest/run_demo.sh` (Linux) ou
 `autotest\run_demo.bat` (Windows) construit et lance la démo avec CMake.
 
 En mise au point, le mode **veille** (`cfg.watch = true`, ou `--watch` sur la
-démo) évite de relancer le simulateur : l'autotest surveille la date des
-fichiers de scénarios et rejoue une passe dès qu'un seul change. Le simulateur
+démo) évite de relancer le système observé : l'autotest surveille la date des
+fichiers de scénarios et rejoue une passe dès qu'un seul change. Le système observé
 garde son état, puisque c'est lui qui continue de tourner.
 
 ---

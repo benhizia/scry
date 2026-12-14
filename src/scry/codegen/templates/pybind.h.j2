@@ -420,7 +420,7 @@ void services(py::class_<T, H>& cls, const char* path, py::tuple fields, py::dic
         cls.def(py::init<>());
 }
 
-// "sim::detail" -> m.sim.detail, cree s'il manque. "" rend m elle-meme.
+// "app::detail" -> m.app.detail, cree s'il manque. "" rend m elle-meme.
 inline py::module_ submodule(py::module_ root, const std::string& path)
 {
     py::module_ mod = std::move(root);

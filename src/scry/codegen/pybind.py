@@ -5,7 +5,7 @@ devient un py::class_<T>, chaque variable globale des headers une propriete
 du module. On y accede par reference, depuis un interpreteur Python embarque
 dans l'application : ecrire un attribut ecrit dans la memoire du programme.
 C'est ce qu'il faut a un script qui lit et modifie les interfaces d'un
-simulateur dans son propre cycle, sans IPC ni copie.
+systeme observe dans son propre cycle, sans IPC ni copie.
 
 Le header genere expose scry::bind::register_types, register_globals et
 register_all ; scry_module.generated.cpp definit le module embarque avec
@@ -859,7 +859,7 @@ class Binder(object):
         """Une reference vers une structure doit rester une VUE.
 
         Sans politique explicite, pybind11 copierait l'objet rendu : ecrire
-        dans le resultat de courant() n'ecrirait plus dans le simulateur.
+        dans le resultat de courant() n'ecrirait plus dans le systeme observe.
         reference_internal garde en plus l'objet appelant en vie tant que la
         vue existe, ce qu'une methode statique ne permet pas.
         """
@@ -895,10 +895,10 @@ class Binder(object):
     def can_write(self, qualified: str) -> bool:
         """Ce nom qualifie recoit-il un setter ?
 
-        'sim::Etat::mode' pour un membre, 'sim::g_etat' pour une variable
+        'app::Etat::mode' pour un membre, 'app::g_etat' pour une variable
         globale. Les memes motifs glob que partout ailleurs dans Scry, et la
-        meme regle du motif sans joker : 'sim::inputs' autorise aussi
-        'sim::inputs::commande'.
+        meme regle du motif sans joker : 'app::inputs' autorise aussi
+        'app::inputs::commande'.
 
         La granularite est le TYPE et son membre, jamais un chemin : il n'y a
         qu'un py::class_ par type. On ne peut donc pas rendre 'a.x'
@@ -1271,7 +1271,7 @@ def select_variables(variables: Sequence[model.Variable], cfg: Config
 
     expose vide ou absent : tout. hide l'emporte sur expose. Meme regle que
     'writable' et -t (model.matches_type) : un motif sans joker vaut aussi pour
-    ce qu'il contient, 'expose = sim' expose sim::g_etat.
+    ce qu'il contient, 'expose = app' expose app::g_etat.
     """
     expose = cfg.get_list("pybind", "expose") or ["*"]
     hide = cfg.get_list("pybind", "hide")
@@ -1306,7 +1306,7 @@ def select_functions(functions: Sequence[model.Function], cfg: Config
 
 
 def span_pairs(cfg: Config) -> Dict[Tuple[str, str], str]:
-    """[pybind] spans = sim::Plan::wps: nb_wps ; ... : 'classe::pointeur' et son
+    """[pybind] spans = app::Plan::wps: nb_wps ; ... : 'classe::pointeur' et son
     compteur, membre de la meme classe.
 
     Rien ne permet de deviner qu'un pointeur et un entier voisins vont
@@ -1315,7 +1315,7 @@ def span_pairs(cfg: Config) -> Dict[Tuple[str, str], str]:
     """
     out = {}
     for entry in cfg.get_list("pybind", "spans"):
-        # Le separateur est un ':' SEUL : celui de 'sim::Plan' n'en est pas un.
+        # Le separateur est un ':' SEUL : celui de 'app::Plan' n'en est pas un.
         parts = re.split(r"(?<!:):(?!:)", entry)
         if len(parts) != 2:
             continue
@@ -1327,11 +1327,11 @@ def span_pairs(cfg: Config) -> Dict[Tuple[str, str], str]:
 
 
 def writable_patterns(cfg: Config) -> List[str]:
-    """[pybind] writable = sim::inputs::*; sim::Etat::mode
+    """[pybind] writable = app::inputs::*; app::Etat::mode
 
     Motifs glob sur le nom qualifie d'une variable globale, ou sur
     'Classe::membre'. Vide : tout est inscriptible. Meme regle du motif sans
-    joker que partout ailleurs : 'sim::inputs' autorise aussi ce qu'il
+    joker que partout ailleurs : 'app::inputs' autorise aussi ce qu'il
     contient.
     """
     return cfg.get_list("pybind", "writable")

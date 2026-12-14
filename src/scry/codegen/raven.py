@@ -1,4 +1,4 @@
-"""Glue RAVEN : descripteur .rvndesc et publication cote simulateur.
+"""Glue RAVEN : descripteur .rvndesc et publication cote systeme observe.
 
 Deux fichiers, a partir des variables globales choisies comme canaux :
 
@@ -6,7 +6,7 @@ Deux fichiers, a partir des variables globales choisies comme canaux :
   charge au demarrage. Il ne contient que des donnees : noms, chemins, natures,
   offsets, tailles, enums, unites. RAVEN n'est jamais recompile quand un header
   change.
-- raven_publish.gen.h : compile dans le simulateur. static_assert sur le
+- raven_publish.gen.h : compile dans le systeme observe. static_assert sur le
   layout, puis une fonction publish() qui copie chaque variable dans la trame
   de l'anneau de memoire partagee.
 
@@ -371,7 +371,7 @@ def build(channels: List[model.Variable], endian: str = "little",
 def _publish_header(placed, frame_size: int, schema: int, headers: List[str]) -> str:
     lines = [
         "// GENERE PAR SCRY (scry raven), ne pas modifier.",
-        "// Publication des canaux RAVEN, a compiler dans le simulateur.",
+        "// Publication des canaux RAVEN, a compiler dans le systeme observe.",
         "#pragma once",
     ]
     lines += ['#include "%s"' % h for h in headers]
@@ -399,7 +399,7 @@ def _publish_header(placed, frame_size: int, schema: int, headers: List[str]) ->
         "constexpr unsigned long long kSchemaHash = 0x%016XULL;" % schema,
         "constexpr unsigned kFrameSize = %d;" % frame_size,
         "",
-        "// Ouvre l'anneau de memoire partagee 'name' (cree par le simulateur).",
+        "// Ouvre l'anneau de memoire partagee 'name' (cree par le systeme observe).",
         "inline bool open(raven::Producer& p, const char* name, unsigned slots = 64) {",
         "    return p.create(name, kSchemaHash, kFrameSize, slots);",
         "}",
@@ -430,7 +430,7 @@ def generate(variables: List[model.Variable], names: List[str], out_dir: str,
              structs: Optional[List[model.Struct]] = None,
              type_names: Optional[List[str]] = None,
              endian: str = "little", char_unsigned: bool = False) -> List[str]:
-    """Ecrit le .rvndesc, et la glue du simulateur s'il y a des variables.
+    """Ecrit le .rvndesc, et la glue du systeme observe s'il y a des variables.
 
     Sans type_names, les canaux sont les variables globales (toutes si 'names'
     est vide). Avec type_names, ce sont ces structures, suivies des variables

@@ -136,7 +136,7 @@ def filter_structs(structs, motif: str):
 
     Un motif contenant un joker est traite comme un glob sur le nom qualifie ;
     sinon c'est une recherche de texte sans egard a la casse, parce que taper
-    'sim' doit suffire. Ce filtre ne retire rien du modele : voir
+    'app' doit suffire. Ce filtre ne retire rien du modele : voir
     [introspection] include_types pour cela.
     """
     motif = (motif or "").strip()

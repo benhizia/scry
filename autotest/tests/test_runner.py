@@ -273,7 +273,7 @@ def test_un_fichier_modifie_relance_une_passe(tmp_path):
 
 def test_le_compteur_de_cycles_survit_au_rechargement(tmp_path):
     """Le cycle est celui de l'application, que le rechargement n'interrompt
-    pas : c'est tout l'interet, le simulateur garde son etat."""
+    pas : c'est tout l'interet, le systeme observe garde son etat."""
     runner, _, fichier = _veille(tmp_path)
     while not runner.finished:
         runner.tick()

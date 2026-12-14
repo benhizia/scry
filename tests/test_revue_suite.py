@@ -131,15 +131,15 @@ def _var(name):
 
 def test_expose_sans_joker_vaut_pour_le_namespace(tmp_path):
     from scry.codegen import pybind
-    variables = [_var("sim::g_etat"), _var("sim::interne::g_x"), _var("autre::g_y")]
-    cfg = _cfg(tmp_path, "expose = sim\nhide = sim::interne\n")
+    variables = [_var("app::g_etat"), _var("app::interne::g_x"), _var("autre::g_y")]
+    cfg = _cfg(tmp_path, "expose = app\nhide = app::interne\n")
     assert [v.qualified_name for v in pybind.select_variables(variables, cfg)] \
-        == ["sim::g_etat"]
+        == ["app::g_etat"]
 
 
 def test_expose_par_motif_inchange(tmp_path):
     from scry.codegen import pybind
-    variables = [_var("sim::g_etat"), _var("autre::g_y")]
+    variables = [_var("app::g_etat"), _var("autre::g_y")]
     cfg = _cfg(tmp_path, "expose = autre::*\n")
     assert [v.qualified_name for v in pybind.select_variables(variables, cfg)] == ["autre::g_y"]
 
@@ -149,10 +149,10 @@ def test_functions_sans_joker_vaut_pour_le_namespace(tmp_path):
     def fn(q):
         return model.Function(name=q.split("::")[-1], qualified_name=q,
                               returns=model.TypeRef(cpp="void"))
-    fns = [fn("sim::f"), fn("sim::cache::g"), fn("ext::h")]
-    cfg = _cfg(tmp_path, "functions = sim ; ext::h\nhide_functions = sim::cache\n")
+    fns = [fn("app::f"), fn("app::cache::g"), fn("ext::h")]
+    cfg = _cfg(tmp_path, "functions = app ; ext::h\nhide_functions = app::cache\n")
     out = pybind.select_functions(fns, cfg)
-    assert [b.fn.qualified_name for b in out] == ["sim::f", "ext::h"]
+    assert [b.fn.qualified_name for b in out] == ["app::f", "ext::h"]
     assert [b.explicit for b in out] == [False, True]
 
 

@@ -48,7 +48,7 @@ pointeur + compteur (B2), le **rechargement à chaud** des scénarios (B3), le
 **budget de temps par tick** avec histogramme et profil (B5), et la **liste
 blanche d'écriture** (B6). Un script embarqué pilote désormais l'application au
 lieu de reposer des variables, sait ce qu'il coûte, n'écrit que là où on l'y
-autorise, et se corrige sans relancer le simulateur.
+autorise, et se corrige sans relancer le système observé.
 
 ### 1.2 RAVEN (acquisition, enregistrement, visualisation, C++)
 
@@ -214,7 +214,7 @@ Dans [RAVEN_CONTOUR.md](RAVEN_CONTOUR.md) :
   et intégration à l'IHM :
   [RAVEN_FORCAGE_PREDICATS.md](RAVEN_FORCAGE_PREDICATS.md) § 2. Découpage
   proposé : analyseur et tests, puis protocole (`pred add/del`), puis IHM.
-- **Forçage de valeurs** : par le séquenceur du simulateur (un appel
+- **Forçage de valeurs** : par le séquenceur du système observé (un appel
   `apply_overrides()` après chaque module), avec la sûreté entre fils déjà
   étudiée ; en réseau, par le relais. Même document, § 1.
 

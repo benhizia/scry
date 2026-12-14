@@ -459,14 +459,14 @@ class Variable:
     """
 
     name: str                        # "g_etat"
-    qualified_name: str              # "sim::g_etat"
+    qualified_name: str              # "app::g_etat"
     field: Field
     is_const: bool = False
     header: str = ""
 
     @property
     def namespace(self) -> str:
-        """"sim::detail::g" -> "sim::detail", "" a la racine."""
+        """"app::detail::g" -> "app::detail", "" a la racine."""
         head, sep, _ = self.qualified_name.rpartition("::")
         return head if sep else ""
 
@@ -485,7 +485,7 @@ class TypeRef:
     """Type tel qu'il apparait dans une signature : retour ou argument.
 
     Deux ecritures cohabitent, parce qu'elles ne servent pas a la meme chose.
-    'cpp' est l'ecriture exacte du compilateur, 'const sim::Etat &' : c'est la
+    'cpp' est l'ecriture exacte du compilateur, 'const app::Etat &' : c'est la
     seule qui puisse lever une surcharge dans un static_cast. 'base' decrit le
     type une fois otes const, reference et pointeur : c'est lui qui doit etre
     enregistre en Python pour que la liaison compile, et lui qui donne
@@ -493,7 +493,7 @@ class TypeRef:
     ne descend pas dans la structure.
     """
 
-    cpp: str                         # "const sim::Etat &", tel quel
+    cpp: str                         # "const app::Etat &", tel quel
     base: Optional[Field] = None     # type nu, None pour void
     is_reference: bool = False
     is_pointer: bool = False
@@ -551,7 +551,7 @@ class Function:
     """
 
     name: str                        # "set_mode"
-    qualified_name: str              # "sim::set_mode"
+    qualified_name: str              # "app::set_mode"
     returns: TypeRef
     args: List[Argument] = dc_field(default_factory=list)
     owner: str = ""                  # classe proprietaire, "" si fonction libre
@@ -577,7 +577,7 @@ class Function:
 
     @property
     def signature(self) -> str:
-        """'double sim::marge(const sim::Etat &) const', pour les rapports et
+        """'double app::marge(const app::Etat &) const', pour les rapports et
         pour distinguer deux surcharges."""
         args = ", ".join(a.type.cpp for a in self.args)
         if self.is_variadic:
