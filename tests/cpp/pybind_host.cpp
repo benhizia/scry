@@ -96,8 +96,8 @@ int main(int argc, char** argv)
         std::printf(" %g", v);
     std::printf("\n");
     std::printf("REPERES_N %zu %g\n", cases::g_reperes.size(), cases::g_reperes[1].lat);
-    std::printf("PARTAGE %g %g %s\n", static_cast<double>(cases::g_partage.vitesse),
+    std::printf("PARTAGE %g %g %s %u\n", static_cast<double>(cases::g_partage.vitesse),
                 static_cast<double>(cases::g_partage.historique[1]),
-                const_cast<const char*>(cases::g_partage.etiquette));
+                const_cast<const char*>(cases::g_partage.etiquette), cases::g_partage.sequence.load());
     return 0;
 }

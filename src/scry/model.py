@@ -121,6 +121,18 @@ class Field:
         return self.bit_width is not None
 
     @property
+    def is_flexible(self) -> bool:
+        """Tableau de taille nulle ou flexible ('uint8_t charge[]'), en fin de message de
+        taille variable : sizeof ne le compte pas, la charge suit la structure."""
+        return self.kind == ARRAY and self.array_len == 0
+
+    @property
+    def atomic_value(self) -> Optional["Field"]:
+        """La valeur d'un std::atomic<T> de meme taille que T, decrite comme un T a la meme
+        place ; None sinon. Ses membres sont prives : sans cela, ce n'etait qu'un bloc."""
+        return self.elem if self.container == "atomic" else None
+
+    @property
     def is_readable(self) -> bool:
         """Lisible directement depuis un buffer memoire par offset."""
         return (
@@ -649,7 +661,14 @@ PRINTF_FORMATS = {
     "float": ("%.6g", "static_cast<double>({expr})"),
     "double": ("%.6g", "{expr}"),
     "long double": ("%.6Lg", "{expr}"),
+    # Caracteres larges : leur code, en decimal (memes chaines que scry.runtime.memory).
+    "wchar_t": ("%lld", "static_cast<long long>({expr})"),
+    "char8_t": ("%lld", "static_cast<long long>({expr})"),
+    "char16_t": ("%lld", "static_cast<long long>({expr})"),
+    "char32_t": ("%lld", "static_cast<long long>({expr})"),
 }
+# Ce ne sont pas des nombres pour numpy ni pour pybind (wchar_t devient une str d'un caractere).
+WIDE_CHARS = ("wchar_t", "char8_t", "char16_t", "char32_t")
 
 
 # Alias de taille fixe : pygccxml rend le nom du typedef ('::uint64_t'), pas le

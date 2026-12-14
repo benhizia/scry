@@ -42,3 +42,5 @@ de MSVC. Ils ont été complétés, sans toucher aux types :
   les décrivait comme des entiers, l'IHM Python et le visualiseur n'en affichaient
   pas la valeur, et les bindings pybind11 d'un tableau `const` ou `volatile` ne
   compilaient pas, ni donc le module entier.
+  Depuis, il porte aussi `std::atomic<T>` (décrit comme `T`, lu et écrit depuis Python
+  par `load`/`store`) et des tableaux de `wchar_t` (affichés, mais pas en vue numpy).

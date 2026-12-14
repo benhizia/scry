@@ -1,6 +1,7 @@
 """Canal de memoire partagee : protocole, lecteur Python, producteur C++."""
 
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -219,6 +220,53 @@ def test_producteur_cpp_et_lecteur_python_sans_dechirure(tmp_path):
     else:
         with pytest.raises(shm.ShmError):
             shm.ShmChannelSource(segment).close()
+
+
+def _sddl_of_mapping(name):
+    """SDDL (DACL et etiquette d'integrite) d'un mapping nomme, par l'API Windows."""
+    import ctypes
+    from ctypes import wintypes
+    k32, adv = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("advapi32")
+    k32.OpenFileMappingW.restype = wintypes.HANDLE
+    h = k32.OpenFileMappingW(0x00020000, False, name)   # READ_CONTROL
+    assert h, ctypes.get_last_error()
+    sd = ctypes.c_void_p()
+    adv.GetSecurityInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p,
+                                    ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                    ctypes.POINTER(ctypes.c_void_p)]
+    infos = 0x4 | 0x10                                    # DACL et LABEL
+    assert adv.GetSecurityInfo(h, 6, infos, None, None, None, None, ctypes.byref(sd)) == 0
+    text = wintypes.LPWSTR()
+    to_text = adv.ConvertSecurityDescriptorToStringSecurityDescriptorW
+    to_text.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                        ctypes.POINTER(wintypes.LPWSTR), ctypes.c_void_p]
+    assert to_text(sd, 1, infos, ctypes.byref(text), None)
+    out = text.value
+    k32.LocalFree(sd)
+    k32.LocalFree(text)
+    k32.CloseHandle(h)
+    return out
+
+
+@needs_toolchain
+@pytest.mark.skipif(sys.platform != "win32", reason="securite des objets nommes de Windows")
+def test_segment_ouvert_aux_process_non_eleves(tmp_path):
+    """Un producteur lance en administrateur creait son segment avec l'integrite haute et
+    la DACL du jeton eleve : un lecteur non eleve (scry watch, IHM) ne pouvait plus
+    l'ouvrir. Le segment porte l'utilisateur courant et l'integrite moyenne."""
+    from scry.parsing.introspect import Introspector
+    segment = "scry_test_%s" % uuid.uuid4().hex[:8]
+    cfg = _cfg(tmp_path, segment)
+    exe = producer.build(Introspector(cfg).parse(), cfg)
+    proc = subprocess.Popen([str(exe)], stdout=subprocess.PIPE)
+    try:
+        _wait_for(segment).close()
+        sddl = _sddl_of_mapping(segment)
+        assert "ML;;NW;;;ME" in sddl, sddl
+        assert re.search(r"\(A;;[A-Z]+;;;SY\)", sddl), sddl  # GA s'affiche en droits detailles
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
 
 
 @needs_toolchain

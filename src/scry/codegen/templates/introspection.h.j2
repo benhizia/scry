@@ -182,7 +182,7 @@ if (detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}
 {% else %}
         detail::row(label_{{ iv }}, "{{ (f.elem_type or elem.type) | cstr }}", {{ absx }} + {{ iv }} * {{ stride }}, {{ stride }}, detail::RowKind::Leaf, {{ elem.color }});
 {% if elem.printf_fmt %}
-        ImGui::Text("{{ elem.printf_fmt }}", {{ elem.printf_expr | replace('{expr}', 'read_at<' ~ elem.type ~ '>(' ~ sub ~ ', 0)') }});
+        ImGui::Text("{{ elem.printf_fmt }}", {{ elem.printf_expr | replace('{expr}', 'read_at<' ~ elem.read_type ~ '>(' ~ sub ~ ', 0)') }});
 {% else %}
         (void){{ sub }};
 {% endif %}
@@ -238,7 +238,7 @@ ImGui::Text("0x%016llX", static_cast<unsigned long long>(read_at<std::uintptr_t>
         ImGui::Text("%lld", v);
 }
 {% elif f.printf_fmt %}
-ImGui::Text("{{ f.printf_fmt }}", {{ f.printf_expr | replace('{expr}', 'read_at<' ~ f.type ~ '>(' ~ base ~ ', ' ~ f.offset ~ ')') }});
+ImGui::Text("{{ f.printf_fmt }}", {{ f.printf_expr | replace('{expr}', 'read_at<' ~ f.read_type ~ '>(' ~ base ~ ', ' ~ f.offset ~ ')') }});
 {% endif %}
 {% endif %}
 {%- endmacro %}

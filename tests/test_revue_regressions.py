@@ -76,7 +76,9 @@ def test_struct_format():
     assert memory.struct_format("long int", 8) == "q"
     assert memory.struct_format("long int", 4) == "i"
     assert memory.struct_format("int", 4) == "i"
-    assert memory.struct_format("wchar_t", 4) is None
+    # Caracteres larges decodes depuis la revue du 14 decembre 2026 (leur code).
+    assert memory.struct_format("wchar_t", 4) == "i"
+    assert memory.struct_format("wchar_t", 2) == "H"
 
 
 @needs_castxml

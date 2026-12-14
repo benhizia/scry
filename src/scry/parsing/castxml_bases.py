@@ -32,6 +32,24 @@ class BaseLayout(NamedTuple):
     is_virtual: bool
 
 
+class PygccxmlIncompatible(RuntimeError):
+    pass
+
+
+def declarations_of(scanner) -> dict:
+    """Table id -> declaration du scanner de pygccxml : un attribut prive. S'il disparait
+    (autre version de pygccxml), on echoue franchement : en silence, toutes les classes de
+    base perdraient leur offset et leurs membres seraient marques « offset »."""
+    decls = getattr(scanner, "_scanner_t__declarations", None)
+    if not isinstance(decls, dict):
+        import pygccxml
+        raise PygccxmlIncompatible(
+            "pygccxml %s : le scanner n'a plus l'attribut prive qu'utilise Scry pour lire les "
+            "classes de base (voir scry/parsing/castxml_bases.py) ; installer pygccxml<4"
+            % getattr(pygccxml, "__version__", "?"))
+    return decls
+
+
 def install():
     """Idempotent : n'enveloppe le scanner qu'une fois."""
     cls = _scanner.scanner_t
@@ -43,8 +61,7 @@ def install():
     def startElement(self, name, attrs):
         original_start(self, name, attrs)
         if name in _CLASS_ELEMENTS:
-            decls = getattr(self, "_scanner_t__declarations", {})
-            self._scry_class = decls.get(attrs.get("id"))
+            self._scry_class = declarations_of(self).get(attrs.get("id"))
             if self._scry_class is not None:
                 setattr(self._scry_class, ATTRIBUTE, [])
         elif name == "Base":

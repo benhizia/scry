@@ -30,7 +30,10 @@ def _cpp_identifier(name: str) -> str:
 
 def field_context(fld: model.Field) -> Dict:
     """Vue plate d'un champ, prete a etre consommee par le template."""
-    fmt = model.printf_for(fld.type_name, fld.size)
+    # std::atomic<T> se lit comme un T a la meme place (load() n'est pas possible : le
+    # visualiseur lit des octets, pas l'objet).
+    value = fld.atomic_value or fld
+    fmt = model.printf_for(value.type_name, value.size)
     is_char_array = fld.kind == model.ARRAY and fld.elem_type in (
         "char", "signed char", "unsigned char")
 
@@ -38,6 +41,7 @@ def field_context(fld: model.Field) -> Dict:
         "name": fld.name,
         "label": fld.label(),
         "type": fld.type_name,
+        "read_type": value.type_name,  # type lu par read_at (celui de la valeur d'un atomic)
         "kind": fld.kind,
         "offset": fld.offset,          # relatif au parent, utilise par le template
         "abs_offset": fld.abs_offset,  # depuis la racine, utilise par l'UI et le SHM

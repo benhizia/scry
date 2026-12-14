@@ -296,3 +296,18 @@ def test_type_canonique_sans_const_ni_volatile():
     # Un nom qui contient seulement ces lettres n'est pas touche.
     assert model.canonical_type("constant_t") == "constant_t"
     assert model.canonical_type("volatile_box") == "volatile_box"
+
+
+def test_tableau_flexible_et_valeur_atomique():
+    """'uint8_t charge[]' (castxml : longueur 0) est flexible ; un std::atomic<T> de la taille
+    de T porte sa valeur, decrite comme un T a la meme place."""
+    charge = Field(name="charge", type_name="::uint8_t [0]", kind=model.ARRAY, array_len=0, size=0)
+    tab = Field(name="tab", type_name="int [2]", kind=model.ARRAY, array_len=2, size=8)
+    assert charge.is_flexible and not tab.is_flexible
+    valeur = Field(name="seq", type_name="::uint32_t", kind=model.FUNDAMENTAL, size=4)
+    seq = Field(name="seq", type_name="atomic<unsigned int>", kind=model.CLASS, size=4,
+                container="atomic", elem=valeur)
+    assert seq.atomic_value is valeur
+    assert Field(name="v", type_name="vector<int>", kind=model.CLASS, container="vector",
+                 elem=valeur).atomic_value is None
+    assert model.printf_for("wchar_t", 2) == ("%lld", "static_cast<long long>({expr})")

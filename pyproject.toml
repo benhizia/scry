@@ -11,7 +11,9 @@ requires-python = ">=3.9"
 license = { text = "Proprietary" }
 
 dependencies = [
-    "pygccxml>=2.2",
+    # < 4 : castxml_bases lit un attribut prive du scanner de pygccxml ; une version majeure
+    # suivante devra etre verifiee (le module echoue franchement s'il ne le trouve plus).
+    "pygccxml>=2.2,<4",
     "Jinja2>=3.0",
 ]
 

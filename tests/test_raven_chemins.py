@@ -323,3 +323,45 @@ def test_objet_opaque_et_tableau_vide_en_bloc_sans_castxml():
         assert line in text, (line, text)
     _check_format(text)
     _check_bounds(text)
+
+
+ATOMIQUES = """#pragma once
+#include <atomic>
+#include <cstdint>
+enum class Mode : std::uint8_t { Arret = 0, Marche = 200 };
+struct Compteurs {
+    std::atomic<std::uint32_t> sequence;
+    std::atomic<float> charge;
+    std::atomic<bool> pret;
+    std::atomic<Mode> mode;
+};
+struct Message {
+    std::uint16_t longueur;
+    std::uint8_t charge[];
+};
+"""
+
+
+@needs_castxml
+def test_atomiques_et_message_de_taille_variable(tmp_path):
+    """std::atomic<T> se decrit comme T (avant : un bloc 'other', ses membres sont prives) ;
+    un message a tableau flexible est signale dans le rapport, que toutes les commandes
+    affichent."""
+    (tmp_path / "h.h").write_text(ATOMIQUES, encoding="utf-8")
+    ini = tmp_path / "scry.ini"
+    ini.write_text(toolchain.ini_paths(cache="off") + toolchain.ini_castxml(), encoding="utf-8")
+    it = Introspector(load_config(ini))
+    structs = it.parse([str(tmp_path / "h.h")])
+    text, *_ = raven.build(raven.select_types(structs, ["Compteurs", "Message"]))
+    champs = {p: parts for _, p, parts in _channels(text)["Compteurs"]}
+    assert [champs[n][3] for n in ("sequence", "charge", "pret", "mode")] == \
+        ["uint", "float", "bool", "uint"]
+    assert champs["mode"][7] != "-1"                     # l'enum de la valeur est jointe
+    assert champs["sequence"][5] == "4"
+    lignes = it.report.lines()
+    assert any(line.startswith("[taille variable] Message : charge") for line in lignes), lignes
+    compteurs = next(s for s in structs if s.name == "Compteurs")
+    seq = next(f for f, _ in compteurs.walk() if f.name == "sequence")
+    raw = memory.BufferSource((42).to_bytes(4, "little") + bytes(compteurs.size - 4))
+    assert memory.decode(raw, seq) == "42"
+    _check_bounds(text)

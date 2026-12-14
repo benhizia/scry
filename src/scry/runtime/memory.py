@@ -43,9 +43,18 @@ STRUCT_FORMATS = {
 _SIZED_LONG = {("l", 8): "q", ("L", 8): "Q", ("l", 4): "i", ("L", 4): "I"}
 
 
+# Caracteres larges, lus comme leur code : wchar_t a 2 octets non signes sous Windows, 4 signes
+# ailleurs ; char16_t et char32_t sont non signes, char8_t aussi.
+_WIDE = {("wchar_t", 2): "H", ("wchar_t", 4): "i", ("char8_t", 1): "B",
+         ("char16_t", 2): "H", ("char32_t", 4): "I"}
+
+
 def struct_format(type_name: str, size: Optional[int]) -> Optional[str]:
     """Format struct (sans '<') d'un type fondamental de cette taille, ou None."""
-    fmt = STRUCT_FORMATS.get(model.canonical_type(type_name, size))
+    canon = model.canonical_type(type_name, size)
+    if (canon, size) in _WIDE:
+        return _WIDE[(canon, size)]
+    fmt = STRUCT_FORMATS.get(canon)
     return _SIZED_LONG.get((fmt, size), fmt)
 
 
@@ -76,6 +85,8 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
     """Valeur lisible d'un champ, ou None si non decodable."""
     if source is None or field.size is None or field.is_static:
         return None
+    if field.atomic_value is not None:      # std::atomic<T> : un T a la meme place
+        return decode(source, field.atomic_value)
 
     # Champ de bits : abs_offset est l'octet de son premier bit, bit_offset le bit dans cet
     # octet. On lit les seuls octets qui le contiennent (lire la taille du type deborderait

@@ -238,6 +238,10 @@ def test_membres_volatile_et_const(built, tmp_path):
         p.etiquette = "VOL"
         assert p.etiquette == "VOL"
         assert list(p.seuils) == [0.5, 1.5] and p.nom == "sonde"
+        assert p.sequence == 0
+        p.sequence = 41                 # store()
+        p.sequence += 1                 # load() puis store()
+        assert p.sequence == 42
         for stmt, exc in [("p.seuils = [1.0, 2.0]", AttributeError),
                           ("p.seuils[0] = 9.0", ValueError),
                           ("p.nom = 'x'", AttributeError)]:
@@ -247,7 +251,7 @@ def test_membres_volatile_et_const(built, tmp_path):
             except exc:
                 pass
     """)
-    assert out["PARTAGE"] == "2.5 7.25 VOL"
+    assert out["PARTAGE"] == "2.5 7.25 VOL 42"
 
 
 def test_union_et_struct_anonymes(built, tmp_path):

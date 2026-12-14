@@ -61,6 +61,8 @@ def _kind(fld: model.Field, type_name: str, char_unsigned: bool = False) -> str:
     devenait un int, et le lecteur affichait le motif binaire du flottant).
     wchar_t suit sa taille : 2 octets non signes sous Windows, 4 signes ailleurs.
     """
+    if fld.atomic_value is not None:        # std::atomic<T> : la nature de T
+        return _kind(fld.atomic_value, fld.atomic_value.type_name, char_unsigned)
     if fld.kind == model.ENUM:
         # Type sous-jacent non signe : nature uint, avec son enum. Un lecteur qui
         # ne connait pas cette forme affiche au pire le nombre, juste.
@@ -221,8 +223,9 @@ class _Builder(object):
         else:
             count, esize = 1, fld.size or 0
             kind = _kind(fld, fld.type_name, self.char_unsigned)
-        enum = self.enum_id(fld) if fld.enum_items and kind in ("enum", "uint") \
-            and model.ENUM in (fld.kind, fld.elem_kind) else -1
+        src = fld.atomic_value or fld          # std::atomic<Enum> : l'enum de sa valeur
+        enum = self.enum_id(src) if src.enum_items and kind in ("enum", "uint") \
+            and model.ENUM in (src.kind, src.elem_kind) else -1
         if fld.is_bitfield:
             unit = _bit_unit(off, fld)
             if unit is None or kind not in ("bool", "int", "uint", "enum"):

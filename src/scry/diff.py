@@ -70,13 +70,22 @@ def load(path: str) -> Dict[str, Any]:
 # -- comparaison --------------------------------------------------------------
 def _fields(struct: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     """Champs a plat, indexes par chemin d'acces. Les statiques sont hors
-    instance : ils ne font pas partie du layout."""
+    instance : ils ne font pas partie du layout.
+
+    Une union ou une struct anonyme a le chemin de son parent : deux d'entre elles
+    partageaient la meme cle, et la seconde masquait la premiere (un changement de
+    taille de l'une n'etait pas vu). Elles prennent un segment synthetique, comme dans
+    le .rvndesc : '<union@8>', 8 etant leur offset absolu.
+    """
     out = {}
     stack = list(struct.get("fields", []))
     while stack:
         f = stack.pop()
         if not f.get("is_static"):
-            out[f.get("access_path") or f.get("label") or f.get("name")] = f
+            key = f.get("access_path") or f.get("label") or f.get("name")
+            if not f.get("name") and f.get("kind") in ("union", "struct", "class"):
+                key = "%s.<%s@%s>" % (key, f.get("kind"), f.get("abs_offset"))
+            out[key] = f
         stack.extend(f.get("children", []))
     return out
 
