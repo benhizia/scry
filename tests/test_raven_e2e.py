@@ -1,6 +1,6 @@
 """Chaine RAVEN de bout en bout, sans IHM.
 
-demo_sim publie en memoire partagee, raven acquiert et enregistre sur ordre du
+demo_game publie en memoire partagee, raven acquiert et enregistre sur ordre du
 protocole texte, raven-cat relit le .rvn. C'est la preuve que le descripteur
 genere par Scry, la glue du systeme observe, l'anneau partage, l'enregistreur et le
 relecteur s'accordent sur le meme layout.
@@ -83,7 +83,7 @@ def enregistrement(tmp_path_factory):
     port = _port_libre()
     sortie = tmp_path_factory.mktemp("raven") / "vol.rvn"
 
-    sim = subprocess.Popen([str(_exe("demo_sim")), "--name", segment, "--seconds", "30"],
+    sim = subprocess.Popen([str(_exe("demo_game")), "--name", segment, "--seconds", "30"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.0)
     rec = subprocess.Popen([str(_exe("raven")), "--desc", str(DESC),
@@ -124,7 +124,7 @@ def test_descripteur_publie_a_la_connexion(enregistrement):
     accueil = enregistrement[0]
     assert "desc_begin" in accueil and "desc_end" in accueil
     assert any(ligne.startswith("rvndesc ") for ligne in accueil)
-    assert any(ligne.startswith("channel ") and "g_flight" in ligne for ligne in accueil)
+    assert any(ligne.startswith("channel ") and "g_player" in ligne for ligne in accueil)
 
 
 def test_acquisition_sans_perte(enregistrement):
@@ -144,20 +144,20 @@ def test_enregistrement_relu_par_raven_cat(enregistrement):
     info = subprocess.run([str(_exe("raven-cat")), str(sortie), "--info"],
                           capture_output=True, text=True, errors="replace")
     assert info.returncode == 0, info.stderr
-    assert "g_flight.pos.alt" in info.stdout and "g_sim.state" in info.stdout
+    assert "g_player.pos.z" in info.stdout and "g_render.state" in info.stdout
 
     csv = subprocess.run([str(_exe("raven-cat")), str(sortie)],
                          capture_output=True, text=True, errors="replace")
     assert csv.returncode == 0, csv.stderr
     lignes = csv.stdout.splitlines()
     entete = lignes[0].split(",")
-    assert entete[:2] == ["frame", "t_ns"] and "g_flight.phase" in entete
+    assert entete[:2] == ["frame", "t_ns"] and "g_player.phase" in entete
     assert len(lignes) - 1 == int(_etat(etats[-1])["rec"])
     # Enums en texte, booleens lisibles : le relecteur applique le descripteur.
     valeurs = lignes[1].split(",")
-    assert valeurs[entete.index("g_flight.phase")] in {"Sol", "Montee", "Climb",
-                                                       "Croisiere", "Cruise", "Descente"}
-    assert valeurs[entete.index("g_flight.gear_down")] in {"true", "false"}
+    assert valeurs[entete.index("g_player.phase")] in {"Lobby", "Warmup", "Match",
+                                                       "Results"}
+    assert valeurs[entete.index("g_player.on_ground")] in {"true", "false"}
 
 
 def test_reste_pilotable_quand_le_visualiseur_ne_lit_plus(tmp_path):
@@ -173,7 +173,7 @@ def test_reste_pilotable_quand_le_visualiseur_ne_lit_plus(tmp_path):
     port = _port_libre()
     sortie = tmp_path / "muet.rvn"
 
-    sim = subprocess.Popen([str(_exe("demo_sim")), "--name", segment, "--seconds", "30"],
+    sim = subprocess.Popen([str(_exe("demo_game")), "--name", segment, "--seconds", "30"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(1.0)
     rec = subprocess.Popen([str(_exe("raven")), "--desc", str(DESC),

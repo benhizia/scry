@@ -8,7 +8,7 @@ from scry.codegen import raven
 
 pytestmark = toolchain.needs_castxml
 
-HEADER = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "sim_state.h")
+HEADER = os.path.join(os.path.dirname(__file__), "fixtures", "raven", "game_state.h")
 
 
 def _cfg(directory):
@@ -30,15 +30,15 @@ def variables(tmp_path_factory):
 
 def test_descripteur(variables):
     text, placed, frame_size, schema = raven.build(
-        raven.select_channels(variables, ["g_flight", "g_sim"]))
+        raven.select_channels(variables, ["g_player", "g_render"]))
     lines = text.splitlines()
     assert lines[0] == "rvndesc 1"
     assert lines[1] == "schema 0x%016X" % schema
     assert "frame_size 72" in lines
     assert "item 1 Running" in lines
-    assert "channel 1 56 12 3 g_sim" in lines
-    assert "field 4 1 float 24 4 1 -1 ft pos.alt" in lines      # unite relue du commentaire
-    assert "field 7 -1 float 36 4 4 -1 kg fuel" in lines        # tableau de scalaires
+    assert "channel 1 56 12 3 g_render" in lines
+    assert "field 4 1 float 24 4 1 -1 m pos.z" in lines      # unite relue du commentaire
+    assert "field 7 -1 float 36 4 4 -1 hp health" in lines   # tableau de scalaires
     assert lines[-1] == "end"
     assert [off for _, off in placed] == [0, 56]
 
@@ -49,11 +49,11 @@ def test_canal_inconnu(variables):
 
 
 def test_glue(variables, tmp_path):
-    written = raven.generate(variables, ["g_sim"], str(tmp_path), "t", [HEADER])
+    written = raven.generate(variables, ["g_render"], str(tmp_path), "t", [HEADER])
     glue = open(written[1]).read()
-    assert "static_assert(sizeof(g_sim) == 12" in glue
-    assert "offsetof(decltype(g_sim), scenario) == 8" in glue
-    assert "std::memcpy(f + 0, &g_sim, sizeof(g_sim));" in glue
+    assert "static_assert(sizeof(g_render) == 12" in glue
+    assert "offsetof(decltype(g_render), level) == 8" in glue
+    assert "std::memcpy(f + 0, &g_render, sizeof(g_render));" in glue
 
 
 def test_struct_comme_canal(tmp_path):
@@ -140,7 +140,7 @@ def test_champs_de_bits(tmp_path):
     assert after("b") == ("field 6 -1 uint 8 2 1 -1 - b", "bits 4 12")
 
 def test_endianness(variables):
-    canaux = raven.select_channels(variables, ["g_flight"])
+    canaux = raven.select_channels(variables, ["g_player"])
     little, _, _, s_little = raven.build(canaux)
     big, _, _, s_big = raven.build(canaux, "big")
     assert "endian" not in little                       # defaut : rien d'ecrit (PC)
