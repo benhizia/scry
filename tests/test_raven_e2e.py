@@ -270,7 +270,7 @@ def test_plusieurs_liaisons_par_le_protocole(tmp_path):
             # 'use' bascule et rend le descripteur de la nouvelle liaison.
             sock.sendall(b"use route\n")
             texte = "\n".join(_lignes(sock, 1.5))
-            assert "ComplexCommand" in texte and "legs[3].altitude_ft" in texte
+            assert "ComplexCommand" in texte and "steps[3].height_cm" in texte
             # Par indice aussi, et un nom inconnu est refuse en nommant ce qui existe.
             sock.sendall(b"use 0\nuse inexistante\n")
             texte = "\n".join(_lignes(sock, 1.5))

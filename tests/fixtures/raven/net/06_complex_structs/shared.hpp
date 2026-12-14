@@ -1,9 +1,11 @@
-// Scenario 06 : structs complexes. Imbrication, tableaux de
-// structures, tableaux de scalaires, enum, chaine.
+// Scenario 06 : structs complexes. Imbrication, tableaux de structures,
+// tableaux de scalaires, enum, chaine. Theme : un serveur de jeu qui envoie
+// un trajet a un bot, et le bot qui rend compte.
 //
-// Les drapeaux sont des ENTIERS MASQUES et non des champs de bits C++ : c'est ce
-// que fait un protocole reel, ou la place de chaque bit est fixee par la specification et
-// non par le compilateur. Le descripteur voit donc un uint32 ordinaire.
+// Les drapeaux sont des ENTIERS MASQUES et non des champs de bits C++ : c'est
+// ce que fait un protocole reel, ou la place de chaque bit est fixee par la
+// specification et non par le compilateur. Le descripteur voit donc un uint32
+// ordinaire.
 //
 // Aucun static_assert de taille, comme pour les autres scenarios :
 // c'est Scry qui verifie le layout.
@@ -11,14 +13,14 @@
 
 #include <cstdint>
 
-/// Flight phase of a leg
-enum class LegPhase : uint8_t {
-    Parked = 0,
-    Taxi = 1,
-    Climb = 2,
-    Cruise = 7,          // valeurs non contigues : un decodage par index serait faux
-    Descent = 11,
-    Hold = 20
+/// Movement mode of a path step
+enum class MovePhase : uint8_t {
+    Idle = 0,
+    Walk = 1,
+    Run = 2,
+    Sprint = 7,          // valeurs non contigues : un decodage par index serait faux
+    Crouch = 11,
+    Wait = 20
 };
 
 /// Header shared by every message of the link
@@ -39,62 +41,62 @@ struct MsgHeader {
     uint8_t reserved;
 };
 
-/// One leg of the commanded route
-struct RouteLeg {
-    /// Leg phase
-    LegPhase phase;
+/// One step of the commanded path
+struct PathStep {
+    /// Movement mode
+    MovePhase phase;
 
     /// Padding to keep the layout explicit
     uint8_t reserved[3];
 
-    /// Target altitude in feet
-    int32_t altitude_ft;
+    /// Target height in centimeters
+    int32_t height_cm;
 
-    /// Target speed in knots, hundredths
-    uint32_t speed_kt_e2;
+    /// Target speed in centimeters per second
+    uint32_t speed_cm_s;
 
-    /// Leg duration in milliseconds
+    /// Step duration in milliseconds
     uint32_t duration_ms;
 };
 
-/// Route command sent from the controller (A) to the flight unit (B)
+/// Path command sent from the game server (A) to the bot (B)
 struct ComplexCommand {
     /// Common header
     MsgHeader header;
 
-    /// Callsign, NUL terminated
-    char callsign[8];
+    /// Bot nickname, NUL terminated
+    char nickname[8];
 
-    /// Commanded route, fixed size
-    RouteLeg legs[4];
+    /// Commanded path, fixed size
+    PathStep steps[4];
 
-    /// Trim gains applied to each axis
+    /// Aim smoothing gains, one per axis
     double gains[3];
 
-    /// Fuel on board in kilograms
-    float fuel_kg;
+    /// Stamina left
+    float stamina;
 
     /// Option flags, masked integer and not a C++ bitfield.
-    /// bit 0: autopilot, bit 1: hold, bit 2: emergency, bits 8-15: squawk high
+    /// bit 0: bot driven, bit 1: paused, bit 2: respawn, bits 8-15: team id
     uint32_t flags;
 };
 
-/// Acknowledgement sent from the flight unit (B) back to the controller (A)
+/// Acknowledgement sent from the bot (B) back to the game server (A)
 struct ComplexReply {
     /// Common header, sequence echoes the acknowledged command
     MsgHeader header;
 
-    /// Index of the leg currently flown
-    uint8_t active_leg;
+    /// Index of the step currently followed
+    uint8_t active_step;
 
-    /// Phase actually reached
-    LegPhase phase;
+    /// Movement mode actually reached
+    MovePhase phase;
 
     /// Padding to keep the layout explicit
     uint8_t reserved[2];
 
-    /// Altitude reached in feet
-    int32_t altitude_ft;
+    /// Height reached in centimeters
+    int32_t height_cm;
 
     /// Same mask as the command, as accepted
     uint32_t flags;
