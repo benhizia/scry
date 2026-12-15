@@ -7,6 +7,7 @@
 //
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -143,6 +144,7 @@ struct Partage
     // Pas « = "sonde" » : MSVC 14.51 laisse alors a zero le tableau d'une globale
     // initialisee par {} (une locale, elle, recoit bien "sonde").
     const char      nom[6] = {'s', 'o', 'n', 'd', 'e', '\0'};
+    std::atomic<std::uint32_t> sequence{0};  // load() et store() depuis Python
 };
 
 // Variables globales : exposees par reference dans le module embarque.

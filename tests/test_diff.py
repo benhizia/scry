@@ -129,3 +129,18 @@ def test_deux_livraisons_d_un_header(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "[CASSE ] Etat" in out
     assert "obj.vitesse" in out and "8 -> 16" in out
+
+
+def test_deux_unions_anonymes_ne_se_masquent_plus():
+    """Une union anonyme a le chemin de son parent : la seconde masquait la premiere, et un
+    changement de taille de la premiere passait inapercu."""
+    def union(offset, size):
+        return {"name": "", "kind": "union", "access_path": "obj", "abs_offset": offset,
+                "size": size, "type": "<union anonyme>", "children": []}
+    ref = {"structs": [{"name": "S", "size": 16, "align": 8,
+                        "fields": [union(0, 4), union(8, 8)]}]}
+    new = {"structs": [{"name": "S", "size": 16, "align": 8,
+                        "fields": [union(0, 8), union(8, 8)]}]}
+    result = diff.compare(ref, new)
+    assert result.breaking
+    assert [c[:2] for c in result.structs[0].changes] == [("obj.<union@0>", "size")]

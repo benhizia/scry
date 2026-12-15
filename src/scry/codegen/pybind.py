@@ -117,7 +117,8 @@ def vector_mode(elem: Optional[model.Field]) -> str:
     if elem is None:
         return ""
     if elem.kind == model.FUNDAMENTAL:
-        return "" if model.canonical_type(elem.type_name, elem.size) == "bool" else "numeric"
+        canon = model.canonical_type(elem.type_name, elem.size)
+        return "" if canon == "bool" or canon in model.WIDE_CHARS else "numeric"
     if elem.kind == model.ENUM or elem.kind in model.AGGREGATES:
         return "view"
     return ""
@@ -156,13 +157,21 @@ def _numeric_pointee(type_name: str) -> bool:
     if (type_name or "").count("*") != 1:
         return False
     bare = type_name.replace("*", "").replace("const", "").replace("volatile", "").strip()
-    return model.canonical_type(bare) in model.PRINTF_FORMATS
+    return _numeric(model.canonical_type(bare))
+
+
+def _numeric(canon: str) -> bool:
+    """Type que numpy sait voir : fondamental et nombre. Les caracteres larges n'en sont pas
+    (pybind11 rend wchar_t comme une str), et py::dtype::of ne les connait pas."""
+    return canon in model.PRINTF_FORMATS and canon not in model.WIDE_CHARS
 
 
 def _scalar_hint(type_name: str, size: Optional[int]) -> str:
     canon = model.canonical_type(type_name, size)
     if canon == "bool":
         return "bool"
+    if canon in model.WIDE_CHARS:
+        return "str"
     if canon in FLOAT_TYPES:
         return "float"
     return "int"
@@ -283,6 +292,10 @@ class Binder(object):
             self._enum(f)
         if f.kind in model.AGGREGATES:
             q = f.qualified_type
+            if f.atomic_value is not None:      # std::atomic<Enum> : son enum a enregistrer
+                if f.atomic_value.kind == model.ENUM and f.atomic_value.enum_type:
+                    self._enum(f.atomic_value)
+                return
             if f.container == "vector":
                 self._vector(f, "decltype(%s)" % g.expr)
                 return
@@ -355,6 +368,10 @@ class Binder(object):
             self._enum(f)
         if f.kind in model.AGGREGATES:
             q = f.qualified_type
+            if f.atomic_value is not None:      # std::atomic<Enum> : son enum a enregistrer
+                if f.atomic_value.kind == model.ENUM and f.atomic_value.enum_type:
+                    self._enum(f.atomic_value)
+                return
             if f.container == "vector":
                 self._vector(f, "decltype(%s::%s)" % (owner.alias, f.name))
                 return
@@ -673,11 +690,14 @@ class Binder(object):
             canon = model.canonical_type(base, elem_size)
             if canon in CHAR_TYPES and not multi:
                 return line("text"), "str"
-            if canon in model.PRINTF_FORMATS:
+            if _numeric(canon):
                 return line("numeric"), "numpy.ndarray"
             return "// %s : tableau de %s non gere" % (g.var.qualified_name, f.elem_type), ""
         if f.kind in model.AGGREGATES:
             q = f.qualified_type
+            if f.atomic_value is not None:
+                return ("// %s : std::atomic global non lie (un membre atomique l'est, par load et "
+                        "store)" % g.var.qualified_name), ""
             if f.container == "vector":
                 rec = self.vectors.get((q, bool(f.is_const)), {})
                 if rec.get("reason") or not rec:
@@ -973,6 +993,8 @@ class Binder(object):
             return self._array(t, f, al, c, name, py)
         if f.kind in model.AGGREGATES:
             q = f.qualified_type
+            if f.atomic_value is not None:
+                return self._atomic_member(f, al, c, name, py, w)
             if f.container == "vector":
                 rec = self.vectors.get((q, bool(f.is_const)), {})
                 if rec.get("reason") or not rec:
@@ -1001,6 +1023,25 @@ class Binder(object):
                     % (c, py, al, name, _cbool(w)), self._hint_for_type(key))
         return None, "type non gere (%s)" % f.type_name
 
+    def _atomic_member(self, f, al, c, name, py, writable: bool):
+        """std::atomic<T> : propriete lue par load(), ecrite par store(), comme un T. Avant,
+        « STL non liee » : un compteur atomique d'une structure partagee restait invisible
+        du script."""
+        v = f.atomic_value
+        if v.kind == model.POINTER:
+            return None, "std::atomic d'un pointeur non lie"
+        if v.kind == model.ENUM:
+            if v.enum_type not in self.enum_by_key:
+                return None, "enum %s non enregistree" % (v.enum_type or v.type_name)
+            hint = self.enum_by_key[v.enum_type].py_path
+        else:
+            hint = _scalar_hint(v.type_name, v.size)
+        lire = "[](const %s& o) { return o.%s.load(); }" % (al, name)
+        if not writable:
+            return '%s.def_property_readonly("%s", %s);' % (c, py, lire), hint
+        return ('%s.def_property("%s", %s, [](%s& o, typename std::remove_cv_t<decltype(%s::%s)>'
+                '::value_type v) { o.%s.store(v); });' % (c, py, lire, al, al, name, name), hint)
+
     def _array(self, t, f, al, c, name, py):
         # Tableau const : jamais de setter (char_set et numeric_assign ecriraient dans un
         # objet const), quelle que soit la liste blanche.
@@ -1023,7 +1064,7 @@ class Binder(object):
             return ('%s.def_property("%s", [](const %s& o) { return detail::char_get(o.%s); }, '
                     '[](%s& o, const std::string& s) { detail::char_set(o.%s, s, "%s"); });'
                     % (c, py, al, name, al, name, name), "str")
-        if canon in model.PRINTF_FORMATS:
+        if _numeric(canon):
             return self._numeric_array(al, c, name, py, w), "numpy.ndarray"
         return None, "tableau de %s non gere" % (f.elem_type or "?")
 
@@ -1049,7 +1090,7 @@ class Binder(object):
                     "ArrayView[%s]" % self._hint_for_type(key))
         if inner is not None:
             base = _elem_base(inner.elem_type)
-            if model.canonical_type(base) in model.PRINTF_FORMATS and base not in CHAR_TYPES:
+            if _numeric(model.canonical_type(base)) and base not in CHAR_TYPES:
                 return self._numeric_array(al, c, name, py, writable), "numpy.ndarray"
         return None, "std::array non gere"
 

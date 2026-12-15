@@ -177,3 +177,18 @@ def test_membres_const_et_volatile_decodes():
     assert memory.decode(src(payload), field("v", 0, 4, type_name="float volatile")) == "2.5"
     assert memory.decode(src(payload), field("b", 4, 1, type_name="bool const")) == "true"
     assert memory.decode(src(payload), field("n", 6, 2, type_name="::uint16_t volatile")) == "513"
+
+
+def test_caracteres_larges_et_atomique_decodes():
+    """Caracteres larges lus comme leur code (wchar_t non signe sur 2 octets sous Windows,
+    signe sur 4 ailleurs) ; std::atomic<T> lu comme sa valeur."""
+    payload = _struct.pack("<Hi", 0xFFFF, -2)
+    assert memory.decode(src(payload), field("w2", 0, 2, type_name="wchar_t")) == "65535"
+    assert memory.decode(src(payload), field("w4", 2, 4, type_name="wchar_t")) == "-2"
+    assert memory.decode(src(b"\xe9"), field("c8", 0, 1, type_name="char8_t")) == "233"
+    assert memory.decode(src(_struct.pack("<I", 0x1F600)),
+                         field("c32", 0, 4, type_name="char32_t")) == str(0x1F600)
+    valeur = field("seq", 0, 4, type_name="::uint32_t")
+    seq = field("seq", 0, 4, type_name="atomic<unsigned int>", kind=model.CLASS,
+                container="atomic", elem=valeur)
+    assert memory.decode(src(_struct.pack("<I", 42)), seq) == "42"

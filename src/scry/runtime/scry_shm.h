@@ -45,6 +45,10 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <sddl.h>
+#if defined(_MSC_VER)
+#pragma comment(lib, "advapi32.lib")
+#endif
 #else
 #include <fcntl.h>
 #include <sys/mman.h>
@@ -78,6 +82,41 @@ static_assert(offsetof(Header, timestamp_ns) == 24, "protocole Scry : timestamp_
 static_assert(offsetof(Header, type_name) == 32, "protocole Scry : type_name a l'offset 32");
 static_assert(sizeof(Header) == 128, "protocole Scry : en-tete de 128 octets");
 
+#if defined(_WIN32)
+// Securite du mapping cree par l'ecrivain. Par defaut, un objet cree par un process ELEVE
+// (producteur lance en administrateur) recoit l'integrite haute et la DACL du jeton eleve :
+// un lecteur non eleve du meme utilisateur ne peut plus l'ouvrir. On donne donc l'acces a
+// SYSTEM, aux administrateurs et a l'utilisateur courant, avec une etiquette d'integrite
+// moyenne : eleves et non eleves partagent le segment (meme regle que core-scheduler).
+// nullptr si le SID est illisible : securite par defaut, comme avant.
+inline SECURITY_ATTRIBUTES* shared_security()
+{
+    static SECURITY_ATTRIBUTES sa = [] {
+        SECURITY_ATTRIBUTES a{sizeof(a), nullptr, FALSE};
+        HANDLE token = nullptr;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token))
+            return a;
+        DWORD size = 0;
+        GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+        std::string buf(size, '\0');
+        LPSTR sid = nullptr;
+        if (size && GetTokenInformation(token, TokenUser, &buf[0], size, &size) &&
+            ConvertSidToStringSidA(reinterpret_cast<TOKEN_USER*>(&buf[0])->User.Sid, &sid)) {
+            const std::string sddl =
+                std::string("D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;") + sid + ")S:(ML;;NW;;;ME)";
+            PSECURITY_DESCRIPTOR sd = nullptr;  // garde pour toute la vie du process
+            if (ConvertStringSecurityDescriptorToSecurityDescriptorA(sddl.c_str(), SDDL_REVISION_1,
+                                                                     &sd, nullptr))
+                a.lpSecurityDescriptor = sd;
+            LocalFree(sid);
+        }
+        CloseHandle(token);
+        return a;
+    }();
+    return sa.lpSecurityDescriptor ? &sa : nullptr;
+}
+#endif
+
 // -----------------------------------------------------------------------------
 // Segment nomme, cree par l'ecrivain ou ouvert par un lecteur.
 // -----------------------------------------------------------------------------
@@ -90,7 +129,7 @@ public:
             throw std::invalid_argument("scry::shm : nom de segment vide ou contenant '/'");
 #if defined(_WIN32)
         if (create) {
-            handle_ = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE,
+            handle_ = CreateFileMappingA(INVALID_HANDLE_VALUE, shared_security(), PAGE_READWRITE,
                                          static_cast<DWORD>(static_cast<std::uint64_t>(size) >> 32),
                                          static_cast<DWORD>(size & 0xFFFFFFFFu), name.c_str());
         } else {

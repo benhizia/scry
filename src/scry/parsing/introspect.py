@@ -167,6 +167,9 @@ class ParseReport(object):
         # Fonctions vues mais non retenues : (signature, raison). Sans cette
         # trace, une fonction absente du module resterait inexplicable.
         self.skipped_functions = []   # type: List[Tuple[str, str]]
+        # Membres de taille variable ('Message : charge') : la charge suit la structure,
+        # sizeof ne la compte pas, et ni l'IHM ni le .rvndesc ne la decrivent.
+        self.variable_size = []  # type: List[str]
         # Piste E1 : (header, secondes, "cache" ou "castxml"), et le fichier de cache.
         self.timings = []       # type: List[Tuple[str, float, str]]
         self.cache_path = None  # type: Optional[str]
@@ -183,6 +186,9 @@ class ParseReport(object):
             out.append("[echec] %s : %s" % (os.path.basename(path), err))
         for msg in self.conflicts:
             out.append("[conflit] %s" % msg)
+        for msg in self.variable_size:
+            out.append("[taille variable] %s : la charge suit la structure, sizeof ne la "
+                       "compte pas et elle n'est pas decrite" % msg)
         if verbose:
             for msg in self.duplicates:
                 out.append("[doublon] %s" % msg)
@@ -392,6 +398,11 @@ class Introspector(object):
         structs, ecartes = model.select_types(
             [merged[name] for name in order], self.include_types, self.exclude_types)
         self.report.filtered = ecartes
+        for s in structs:
+            for f, _ in s.walk():
+                if f.is_flexible:
+                    self.report.variable_size.append(
+                        "%s : %s" % (s.name, f.access_path.split(".", 1)[-1]))
         self.functions, ecartees = model.select_functions(
             self.functions, [s.name for s in structs],
             self.include_types, self.exclude_types)
@@ -1062,6 +1073,7 @@ class Introspector(object):
         if declarations.is_class(t) or declarations.is_class_declaration(t):
             self._descend_class(fld, t, depth, seen)
             self._describe_container(fld, t, depth, seen)
+            self._describe_atomic(fld, t, depth, seen)
             return
 
         # --- fondamental ------------------------------------------------------
@@ -1107,6 +1119,48 @@ class Introspector(object):
                            access_path="%s[0]" % fld.access_path)
         self._describe_type(elem, value_type, depth + 1, seen)
         fld.elem = elem
+
+    def _describe_atomic(self, fld: model.Field, t, depth: int, seen: Tuple[str, ...]):
+        """Reconnait un std::atomic<T> et decrit sa valeur, un T a la meme place.
+
+        Ses membres sont prives : sans cela, un compteur 'std::atomic<uint32_t> seq' de
+        structure partagee n'etait qu'un bloc d'octets pour l'IHM et le .rvndesc. Le type
+        de la valeur vient du typedef value_type (de la classe ou de l'une de ses bases :
+        libstdc++ le declare dans __atomic_base). Seulement quand std::atomic<T> a la
+        taille de T, c'est-a-dire sans verrou : c'est alors T qui occupe ces octets.
+        """
+        decl = self._container_decl(t)
+        if decl is None or not str(getattr(decl, "name", "")).startswith("atomic<"):
+            return
+        if _qualified_name(getattr(decl, "parent", None) or decl) != "std":
+            return
+        value_type = self._value_type(decl, ())
+        if value_type is None:
+            return
+        value = model.Field(name=fld.name, type_name=value_type.decl_string, kind=model.UNKNOWN,
+                            offset=fld.offset, abs_offset=fld.abs_offset,
+                            access_path=fld.access_path)
+        self._describe_type(value, value_type, depth + 1, seen)
+        if value.size != fld.size or value.kind not in (model.FUNDAMENTAL, model.ENUM,
+                                                        model.POINTER):
+            return
+        fld.container = "atomic"
+        fld.elem = value
+        # Ses bases (MSVC : _Atomic_integral_facade...) et son stockage prive sont des
+        # internes de la STL : la valeur les remplace, sinon le .rvndesc y voyait une struct.
+        fld.children = []
+
+    def _value_type(self, decl, seen: Tuple[int, ...]):
+        if id(decl) in seen:
+            return None
+        for member in getattr(decl, "declarations", []) or []:
+            if isinstance(member, declarations.typedef_t) and member.name == "value_type":
+                return declarations.remove_cv(declarations.remove_alias(member.decl_type))
+        for base in getattr(decl, "bases", []) or []:
+            found = self._value_type(base.related_class, seen + (id(decl),))
+            if found is not None:
+                return found
+        return None
 
     @staticmethod
     def _container_decl(t):
