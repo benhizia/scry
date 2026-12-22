@@ -174,7 +174,11 @@ class AppState(object):
     def tick(self):
         """A chaque frame : nouvel instantane du canal."""
         if self.memory == MEMORY_SHM and self.shm is not None:
-            self.shm.refresh()
+            if not self.shm.refresh() and self.shm.stale:
+                # Producteur relance avec une autre structure : rouvrir, sinon
+                # l'affichage resterait fige sur l'ancienne.
+                self.connect_shm()
+                self.rebuild()
 
     def shm_matches(self, struct):
         return (self.shm is not None and struct is not None

@@ -185,11 +185,24 @@ class ShmChannelSource(MemorySource):
     def timestamp_ns(self) -> int:
         return _U64.unpack_from(self._shm.buf, TIMESTAMP_OFFSET)[0]
 
+    @property
+    def stale(self) -> bool:
+        """Vrai si le segment n'annonce plus la meme structure : le producteur a
+        redemarre avec un autre type ou une autre taille. Rouvrir le canal."""
+        try:
+            info = parse_header(self._shm.buf)
+        except ShmError:
+            return True
+        return (info["header_size"], info["payload_size"], info["type_name"]) != (
+            self.header_size, self.payload_size, self.type_name)
+
     def refresh(self) -> bool:
         """Nouvel instantane. False si aucune copie coherente n'a pu etre
-        prise ; le precedent est alors conserve."""
+        prise, ou si le canal est perime (stale) ; le precedent est alors
+        conserve."""
         seq, data = snapshot(self._shm.buf, self.header_size, self.payload_size)
-        if data is None:
+        # Apres la copie : le producteur a pu redemarrer pendant qu'on lisait.
+        if data is None or self.stale:
             return False
         self.sequence, self._data = seq, data
         return True

@@ -312,7 +312,10 @@ def cmd_watch(args, cfg):
     try:
         struct = watch.pick_struct(structs, source, args.struct)
         while True:
-            source.refresh()
+            if not source.refresh() and source.stale:
+                print("[erreur] le producteur a redemarre avec une autre structure : "
+                      "relancer scry watch", file=sys.stderr)
+                return 1
             lines = watch.render(struct, source, name)
             if not args.once:
                 sys.stdout.write("\x1b[H\x1b[2J")

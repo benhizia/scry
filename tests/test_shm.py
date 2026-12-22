@@ -309,3 +309,108 @@ def test_header_du_protocole_embarque():
     # Offsets codes en dur des deux cotes : ils doivent concorder.
     assert "offsetof(Header, sequence) == %d" % shm.SEQUENCE_OFFSET in text
     assert "offsetof(Header, type_name) == %d" % shm.TYPE_NAME_OFFSET in text
+
+
+# ---------------------------------------------------------------------------
+# Producteur redemarre avec une autre structure, lecteur toujours ouvert
+# ---------------------------------------------------------------------------
+def test_canal_perime_refuse_sans_melanger_les_layouts():
+    seg = shared_memory.SharedMemory(create=True, size=4096)
+    try:
+        seg.buf[:144] = _header(16) + b"\x01" * 16
+        src = shm.ShmChannelSource(seg.name)
+        assert src.refresh() and not src.stale
+        # Meme segment (une page), charge plus grande : ce que fait un producteur relance.
+        neuf = _header(64, sequence=4, type_name=b"demo::Autre") + b"\x02" * 64
+        seg.buf[:len(neuf)] = neuf
+        assert src.stale and not src.refresh()
+        assert src.read(0, 16) == b"\x01" * 16      # le dernier instantane coherent
+        src.close()
+        src = shm.ShmChannelSource(seg.name)
+        assert (src.type_name, src.payload_size) == ("demo::Autre", 64) and not src.stale
+        src.close()
+    finally:
+        seg.close()
+        seg.unlink()
+
+
+def test_canal_perime_meme_taille_autre_type():
+    seg = _segment(b"\x01" * 16)
+    try:
+        src = shm.ShmChannelSource(seg.name)
+        seg.buf[:128] = _header(16, sequence=4, type_name=b"demo::Autre")
+        assert src.stale and not src.refresh()
+        src.close()
+    finally:
+        seg.close()
+        seg.unlink()
+
+
+READER_CPP = """
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+#include "scry_shm.h"
+#define VERIFIE(c) \\
+    do { if (!(c)) { std::printf("ECHEC ligne %d : %s\\n", __LINE__, #c); return 1; } } while (0)
+int main(int, char** argv)
+{
+    const std::string name = argv[1];
+    std::vector<unsigned char> petit(16, 1), grand(3000, 2);
+    scry::shm::Publisher a(name, petit.size(), "demo::Petit");
+    a.publish_bytes(petit.data());
+    scry::shm::Reader r(name);
+    // Le tampon du lecteur, a la taille annoncee a l'ouverture, puis un temoin.
+    std::vector<unsigned char> out(r.payload_size() + 4096, 0xEE);
+    VERIFIE(r.snapshot(out.data()) != 0 && out[15] == 1 && out[16] == 0xEE && !r.stale());
+    // Le producteur redemarre avec une structure plus grande, lecteur toujours ouvert.
+    scry::shm::Publisher b(name, grand.size(), "demo::Grand");
+    b.publish_bytes(grand.data());
+    const std::uint64_t seq = r.snapshot(out.data());
+    // Rien au-dela du tampon.
+    for (std::size_t i = 16; i < out.size(); ++i) VERIFIE(out[i] == 0xEE);
+    VERIFIE(seq == 0 && r.stale() && out[0] == 1);
+    VERIFIE(r.payload_size() == 16 && std::string(r.type_name()) == "demo::Petit");
+    // Un lecteur neuf voit la nouvelle structure.
+    scry::shm::Reader n(name);
+    VERIFIE(n.payload_size() == 3000 && std::string(n.type_name()) == "demo::Grand" && !n.stale());
+    VERIFIE(n.snapshot(out.data()) != 0 && out[2999] == 2);
+    // Meme taille, autre type : perime aussi.
+    scry::shm::Publisher c(name, grand.size(), "demo::Tiers");
+    c.publish_bytes(grand.data());
+    VERIFIE(n.snapshot(out.data()) == 0 && n.stale());
+    std::printf("ok\\n");
+    return 0;
+}
+"""
+
+
+@toolchain.needs_cxx
+def test_lecteur_cpp_ne_deborde_pas_si_la_structure_grandit(tmp_path):
+    source = tmp_path / "lecteur.cpp"
+    source.write_text(READER_CPP, encoding="utf-8")
+    exe = tmp_path / toolchain.exe_name("lecteur")
+    libs = ["rt"] if sys.platform.startswith("linux") else []
+    toolchain.check(toolchain.compile_exe([source], exe, includes=[Path(shm.header_path()).parent],
+                                          defines=["_CRT_SECURE_NO_WARNINGS"], libs=libs))
+    out = toolchain.check([exe, "scry_test_%s" % uuid.uuid4().hex[:8]]).stdout
+    assert out.strip() == "ok"
+
+
+def test_ihm_se_reconnecte_a_un_canal_perime():
+    ui_app = pytest.importorskip("scry.ui.app")
+
+    class Perime(object):
+        stale = True
+
+        def refresh(self):
+            return False
+
+    vu = []
+    faux = type("App", (), {})()
+    faux.memory, faux.shm = ui_app.MEMORY_SHM, Perime()
+    faux.connect_shm = lambda: vu.append("connect") or True
+    faux.rebuild = lambda: vu.append("rebuild")
+    ui_app.AppState.tick(faux)
+    assert vu == ["connect", "rebuild"]
