@@ -159,7 +159,9 @@ def _compare_struct(name: str, a: Dict[str, Any], b: Dict[str, Any]) -> StructDi
 
 
 # -- rapport ------------------------------------------------------------------
-def report(diff: ModelDiff) -> List[str]:
+def report(diff: ModelDiff, partial: bool = False) -> List[str]:
+    """Lignes a afficher. partial : un header manque au modele courant, l'absence
+    d'ecart ne prouve alors rien et n'est pas annoncee."""
     lines = []
     if diff.platform:
         lines.append("[attention] les deux modeles ne viennent pas de la meme cible :")
@@ -179,6 +181,6 @@ def report(diff: ModelDiff) -> List[str]:
             lines.append("    - %s" % path)
         for path in s.added:
             lines.append("    + %s" % path)
-    if not lines:
+    if not lines and not partial:
         lines.append("Layouts identiques.")
     return lines
