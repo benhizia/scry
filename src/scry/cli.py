@@ -43,6 +43,14 @@ def _print_report(introspector, verbose):
         print(line, file=sys.stderr)
 
 
+def _exit_code(introspector):
+    """1 si le modele est incomplet (header en echec) ou incoherent (conflit).
+
+    La sortie est ecrite quand meme, mais une CI ne doit pas la prendre pour bonne.
+    """
+    return 0 if introspector.report.ok else 1
+
+
 def _introspector(args, cfg):
     """Introspector configure, avec le filtre de types de la ligne de commande."""
     return Introspector(cfg, include_types=getattr(args, "type", None),
@@ -147,7 +155,7 @@ def cmd_dump(args, cfg):
              len(introspector.report.parsed),
              ", %d type(s) ecarte(s) par le filtre" % ecartes if ecartes else ""))
     _print_report(introspector, args.verbose)
-    return 1 if introspector.report.conflicts else 0
+    return _exit_code(introspector)
 
 
 def cmd_gen(args, cfg):
@@ -167,24 +175,55 @@ def cmd_gen(args, cfg):
             if not written.endswith(cfg.abi_header):
                 print("Ecrit : %s" % written)
     _print_report(introspector, args.verbose)
-    return 1 if introspector.report.conflicts else 0
+    return _exit_code(introspector)
+
+
+#  Extensions de sources C++ : 'scry json x.hpp' veut presque toujours dire '-H x.hpp'.
+_CXX_EXTENSIONS = (".h", ".hh", ".hpp", ".hxx", ".h++", ".inl", ".ipp", ".tpp",
+                   ".c", ".cc", ".cpp", ".cxx", ".c++")
+
+
+def _json_target_error(path):
+    """Pourquoi 'scry json' ne doit pas ecrire dans ce fichier, ou None.
+
+    L'argument est la sortie, pas l'entree : sans ce garde-fou, donner un header
+    le remplacait par du JSON. Un export precedent, lui, se remplace.
+    """
+    if path.lower().endswith(_CXX_EXTENSIONS):
+        return "%s est une source C++, pas un fichier de sortie" % path
+    if os.path.isfile(path):
+        with open(path, "rb") as fh:
+            head = fh.read(4096)
+        if head.startswith(b"\xef\xbb\xbf"):
+            head = head[3:]
+        head = head.lstrip()
+        if head and head[:1] not in (b"{", b"["):
+            return "%s existe et n'est pas du JSON : il n'est pas remplace" % path
+    return None
 
 
 def cmd_json(args, cfg):
     from scry.codegen import generator as codegen
+    refus = _json_target_error(args.out)
+    if refus:
+        print("[erreur] %s." % refus, file=sys.stderr)
+        print("L'argument de 'scry json' est le fichier ecrit. Pour exporter ce header : "
+              "scry json modele.json -H %s" % args.out, file=sys.stderr)
+        return 1
     introspector = _introspector(args, cfg)
     structs = introspector.parse(args.header)
     print("Ecrit : %s" % codegen.dump_json(structs, args.out, cfg,
                                             headers=introspector.report.parsed))
     _print_report(introspector, args.verbose)
-    return 1 if introspector.report.conflicts else 0
+    return _exit_code(introspector)
 
 
 def cmd_diff(args, cfg):
     """Compare un modele de reference au modele courant, ou a un second export.
 
     Code de retour 1 si un layout a change d'une facon qui fait lire a cote un
-    lecteur par offset de l'ancienne version : fait pour une CI.
+    lecteur par offset de l'ancienne version, ou si un header courant n'a pas pu
+    etre lu : fait pour une CI.
     """
     from scry import diff
     ref = diff.load(args.ref)
@@ -197,10 +236,15 @@ def cmd_diff(args, cfg):
         new = diff.document(structs, cfg, introspector.report.parsed)
 
     result = diff.compare(ref, new)
-    for line in diff.report(result):
+    failures = introspector.report.failures if introspector is not None else []
+    for line in diff.report(result, partial=bool(failures)):
         print(line)
+    if failures:
+        print("Comparaison incomplete : %d header(s) en echec, voir [echec]." % len(failures))
     if introspector is not None:
         _print_report(introspector, args.verbose)
+        if _exit_code(introspector):
+            return 1
     if result.breaking:
         return 1
     return 1 if args.strict and not result.empty else 0
@@ -222,7 +266,7 @@ def cmd_raven(args, cfg):
                                   char_unsigned=cfg.char_unsigned):
         print("Ecrit : %s" % written)
     _print_report(introspector, args.verbose)
-    return 1 if introspector.report.conflicts else 0
+    return _exit_code(introspector)
 
 
 def cmd_producer(args, cfg):
@@ -327,7 +371,7 @@ def cmd_verify(args, cfg):
         print("Le modele ne correspond pas aux profils : %s. Regler [castxml] "
               "%s et defines sur la configuration visee."
               % (", ".join(failed), "cl_flags" if verify.is_msvc(cfg) else "extra_cflags"))
-    return 1 if failed or introspector.report.conflicts else 0
+    return 1 if failed else _exit_code(introspector)
 
 
 def cmd_viewer(args, cfg):
@@ -414,7 +458,9 @@ def main(argv=None):
                             "sans agir (sinon [pybind] read_only, ou writable pour "
                             "une liste blanche)")
     p_json = sub.add_parser("json", parents=[common], help="exporte le modele en JSON")
-    p_json.add_argument("out", nargs="?", default="modele.json")
+    p_json.add_argument("out", nargs="?", default="modele.json",
+                        help="fichier JSON ecrit (defaut : modele.json) ; le header se "
+                             "donne avec -H")
     p_diff = sub.add_parser("diff", parents=[common],
                             help="compare au modele de reference (scry json), code 1 si "
                                  "un layout a change")

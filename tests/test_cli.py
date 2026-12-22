@@ -134,3 +134,75 @@ def test_diff_strict_et_ajout(tmp_path, capsys):
     assert cli.main(["-c", ini, "diff", "ref.json", "new.json", "--strict"]) == 1
     assert cli.main(["-c", ini, "diff", "ref.json", "ref.json", "--strict"]) == 0
     assert "[ajoute]   T" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------------------
+# Header en echec : le code de retour le dit
+# ---------------------------------------------------------------------------
+def _model(*names):
+    return {"format": "scry-model", "version": 1, "platform": {},
+            "structs": [{"name": n, "size": 4, "align": 4, "fields": []} for n in names]}
+
+
+class _IntrospecteurPartiel:
+    """Un header lu, un autre en echec : ce que rend parse() dans ce cas."""
+
+    def __init__(self, cfg, **_):
+        from scry.parsing.introspect import ParseReport
+        self.report = ParseReport()
+        self.variables, self.functions = [], []
+
+    def parse(self, headers=None):
+        self.report.parsed.append("bon.hpp")
+        self.report.failures.append(("casse.hpp", "erreur de syntaxe"))
+        return []
+
+
+@pytest.mark.parametrize("argv", [
+    ["dump"], ["gen"], ["json", "m.json"], ["raven", "-o", "out"]])
+def test_header_en_echec_code_1(tmp_path, capsys, monkeypatch, argv):
+    from scry.codegen import raven
+    monkeypatch.setattr(cli, "Introspector", _IntrospecteurPartiel)
+    monkeypatch.setattr(raven, "generate", lambda *a, **k: [])
+    assert cli.main(["-c", _ini(tmp_path)] + argv) == 1
+    assert "[echec] casse.hpp" in capsys.readouterr().err
+
+
+def test_diff_header_en_echec_ne_dit_pas_identiques(tmp_path, capsys, monkeypatch):
+    import json
+    monkeypatch.setattr(cli, "Introspector", _IntrospecteurPartiel)
+    (tmp_path / "ref.json").write_text(json.dumps(_model()), encoding="utf-8")
+    assert cli.main(["-c", _ini(tmp_path), "diff", "ref.json"]) == 1
+    captured = capsys.readouterr()
+    assert "Layouts identiques" not in captured.out
+    assert "Comparaison incomplete" in captured.out
+    assert "[echec] casse.hpp" in captured.err
+
+
+# ---------------------------------------------------------------------------
+# scry json : l'argument est la sortie, jamais un header a ecraser
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("name", [
+    "mon_header.hpp", "vieux.H", "absent.h", "source.cpp", "notes.txt"])
+def test_json_refuse_d_ecraser_un_header(tmp_path, capsys, monkeypatch, name):
+    monkeypatch.setattr(cli, "Introspector", _IntrospecteurPartiel)
+    cible = tmp_path / name
+    if name != "absent.h":
+        cible.write_text("struct A { int x; };\n", encoding="utf-8")
+    assert cli.main(["-c", _ini(tmp_path), "json", name]) == 1
+    err = capsys.readouterr().err
+    assert "[erreur]" in err and "-H %s" % name in err
+    if name == "absent.h":
+        assert not cible.exists()
+    else:
+        assert cible.read_text(encoding="utf-8") == "struct A { int x; };\n"
+
+
+@pytest.mark.parametrize("ancien", [None, "", "{\"structs\": []}", "[]", "\ufeff  {}"])
+def test_json_remplace_un_export_precedent(tmp_path, monkeypatch, ancien):
+    import json
+    monkeypatch.setattr(cli, "Introspector", _IntrospecteurPartiel)
+    if ancien is not None:
+        (tmp_path / "m.json").write_text(ancien, encoding="utf-8")
+    cli.main(["-c", _ini(tmp_path), "json", "m.json"])
+    assert json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))["structs"] == []

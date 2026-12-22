@@ -552,6 +552,10 @@ offset, taille, type ou bits d'un membre modifiés. Un simple ajout, structure
 nouvelle ou membre logé dans un trou de padding, est affiché sans échec, sauf
 avec `--strict`. Les membres sont appariés par chemin d'accès (`obj.a.b`).
 
+Code de retour 1 aussi quand un header n'a pas pu être lu : la comparaison est
+alors annoncée incomplète. `dump`, `gen`, `json`, `raven` et `verify` rendent
+de même 1 si un header est en échec, même si les autres sont exportés.
+
 ---
 
 ## 7 ter. Lecture live en mémoire partagée
