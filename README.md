@@ -610,6 +610,11 @@ détruit à la sortie du lecteur tout segment ouvert, sous les pieds du
 producteur. Le visualiseur natif utilise `scry::shm::Reader`, et retente la
 connexion deux fois par seconde si le producteur démarre après lui.
 
+Si le producteur redémarre avec une autre structure pendant qu'un lecteur est
+ouvert, `snapshot()` (C++) et `refresh()` (Python) ne rendent plus rien et
+`stale` devient vrai : il faut rouvrir le canal. Les deux IHM le font seules,
+`scry watch` s'arrête avec un message.
+
 Rappel : les octets publiés sont ceux de l'objet, pointeurs et vtable
 compris. Ils n'ont de sens que dans le processus producteur ; la lecture par
 offset reste valide, pas le déréférencement.

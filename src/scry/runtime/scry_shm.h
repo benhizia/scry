@@ -285,15 +285,33 @@ public:
                                      std::to_string(h->version) + " non geree");
         if (segment_.size() < h->header_size + std::size_t(h->payload_size))
             throw std::runtime_error("scry::shm : segment plus petit que sa charge annoncee");
+        if (h->header_size < sizeof(Header))
+            throw std::runtime_error("scry::shm : en-tete annonce trop petit");
+        header_size_ = h->header_size;
+        payload_size_ = h->payload_size;
+        std::memcpy(type_name_, h->type_name, kTypeNameSize);
+        type_name_[kTypeNameSize - 1] = '\0';
     }
 
-    std::size_t payload_size() const { return header()->payload_size; }
-    const char* type_name() const { return header()->type_name; }
+    // Ce que le segment annoncait a l'ouverture : l'appelant y a dimensionne son tampon.
+    std::size_t payload_size() const { return payload_size_; }
+    const char* type_name() const { return type_name_; }
     std::uint64_t timestamp_ns() const { return header()->timestamp_ns; }
 
-    // Copie la charge utile dans out, payload_size() octets. Retourne la
-    // sequence de la copie, ou 0 si aucune copie coherente en max_tries
-    // essais (ecrivain qui n'a encore rien publie, ou qui publie sans cesse).
+    // Vrai si le segment n'annonce plus la meme structure : le producteur a redemarre avec
+    // un autre type ou une autre taille. Ce lecteur ne lira plus rien, en ouvrir un neuf.
+    bool stale() const
+    {
+        const Header* h = header();
+        return h->magic != kMagic || h->version != kVersion || h->header_size != header_size_ ||
+               h->payload_size != payload_size_ ||
+               std::strncmp(h->type_name, type_name_, kTypeNameSize - 1) != 0;
+    }
+
+    // Copie la charge utile dans out, payload_size() octets, jamais plus. Retourne la
+    // sequence de la copie, ou 0 si aucune copie coherente en max_tries essais (ecrivain
+    // qui n'a encore rien publie, ou qui publie sans cesse), ou si le lecteur est perime
+    // (stale) : out n'est alors pas touche.
     std::uint64_t snapshot(void* out, int max_tries = 100) const
     {
         const Header* h = header();
@@ -301,9 +319,13 @@ public:
             const std::uint64_t before = h->sequence.load(std::memory_order_acquire);
             if (before == 0 || (before & 1u))
                 continue;
-            std::memcpy(out, payload(), h->payload_size);
+            // Avant la copie : la taille est celle de l'ouverture, pas celle, vivante, de
+            // l'en-tete. Apres : le producteur a pu redemarrer pendant la copie.
+            if (stale())
+                return 0;
+            std::memcpy(out, payload(), payload_size_);
             std::atomic_thread_fence(std::memory_order_acquire);
-            if (h->sequence.load(std::memory_order_relaxed) == before)
+            if (h->sequence.load(std::memory_order_relaxed) == before && !stale())
                 return before;
         }
         return 0;
@@ -313,10 +335,13 @@ private:
     const Header* header() const { return static_cast<const Header*>(segment_.data()); }
     const std::uint8_t* payload() const
     {
-        return static_cast<const std::uint8_t*>(segment_.data()) + header()->header_size;
+        return static_cast<const std::uint8_t*>(segment_.data()) + header_size_;
     }
 
     Segment segment_;
+    std::size_t header_size_ = 0;
+    std::size_t payload_size_ = 0;
+    char type_name_[kTypeNameSize] = {};
 };
 
 }  // namespace shm

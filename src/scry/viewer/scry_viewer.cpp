@@ -101,6 +101,8 @@ void poll_shm(ViewerState& state)
     const std::uint64_t seq = state.reader->snapshot(state.shm_bytes.data());
     if (seq != 0)
         state.shm_sequence = seq;
+    else if (state.reader->stale())
+        state.reader.reset();  // producteur relance avec une autre structure : reconnexion
 }
 
 // Meme motif que make_demo_buffer cote Python, un buffer par structure.
