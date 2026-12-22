@@ -182,7 +182,8 @@ def test_diff_header_en_echec_ne_dit_pas_identiques(tmp_path, capsys, monkeypatc
 # ---------------------------------------------------------------------------
 # scry json : l'argument est la sortie, jamais un header a ecraser
 # ---------------------------------------------------------------------------
-@pytest.mark.parametrize("name", ["mon_header.hpp", "vieux.H", "absent.h", "source.cpp", "notes.txt"])
+@pytest.mark.parametrize("name", [
+    "mon_header.hpp", "vieux.H", "absent.h", "source.cpp", "notes.txt"])
 def test_json_refuse_d_ecraser_un_header(tmp_path, capsys, monkeypatch, name):
     monkeypatch.setattr(cli, "Introspector", _IntrospecteurPartiel)
     cible = tmp_path / name
