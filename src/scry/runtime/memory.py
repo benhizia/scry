@@ -99,12 +99,11 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
         if raw is None:
             return None
         value = (int.from_bytes(raw, "little") >> shift) & ((1 << width) - 1)
-        fmt = struct_format(field.type_name, field.size)
-        if fmt == "?":
+        if struct_format(field.scalar_type, field.size) == "?":
             return "true" if value else "false"
-        if fmt is not None and fmt.islower() and fmt != "c" and value >> (width - 1):
+        if field.bits_signed and value >> (width - 1):
             value -= 1 << width
-        return str(value)
+        return _enum_text(field, value) if field.kind == model.ENUM else str(value)
 
     if field.kind == model.POINTER:
         raw = source.read(field.abs_offset, field.size)
@@ -116,10 +115,7 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
         raw = source.read(field.abs_offset, field.size)
         if raw is None:
             return None
-        value = int.from_bytes(raw, "little", signed=not field.enum_unsigned)
-        # Valeurs reelles de l'enum, pas un index : 'Fast = 10' se lit Fast.
-        name = model.enum_name(field, value)
-        return "%s (%d)" % (name, value) if name is not None else str(value)
+        return _enum_text(field, int.from_bytes(raw, "little", signed=not field.enum_unsigned))
 
     # Cas tres frequent dans les headers tiers : char[N] utilise comme chaine.
     if field.kind == model.ARRAY and field.elem_type in ("char", "signed char", "unsigned char"):
@@ -130,7 +126,7 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
         return '"%s"' % text.decode("utf-8", errors="replace")
 
     if field.kind == model.FUNDAMENTAL:
-        fmt = struct_format(field.type_name, field.size)
+        fmt = struct_format(field.scalar_type, field.size)
         if fmt is None:
             return None
         raw = source.read(field.abs_offset, struct.calcsize("<" + fmt))
@@ -147,6 +143,12 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
         return str(value)
 
     return None
+
+
+def _enum_text(field: model.Field, value: int) -> str:
+    # Valeurs reelles de l'enum, pas un index : 'Fast = 10' se lit Fast.
+    name = model.enum_name(field, value)
+    return "%s (%d)" % (name, value) if name is not None else str(value)
 
 
 def make_demo_buffer(struct_info: model.Struct) -> bytes:

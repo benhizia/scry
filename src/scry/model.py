@@ -47,6 +47,10 @@ class Field:
     # Nom complet du type classe ou enum ("testgen::FlightPlan::Leg"). Vide
     # pour un type anonyme ou fondamental. Sert de cle aux bindings pybind11.
     qualified_type: str = ""
+    # Type fondamental reel quand type_name est un alias du tiers : 'typedef float Vitesse'
+    # donne type_name '::Vitesse' et base_type 'float'. Vide sinon. type_name reste ce que
+    # l'on montre ; pour savoir comment LIRE les octets, passer par scalar_type.
+    base_type: str = ""
 
     # Tableaux
     array_len: Optional[int] = None
@@ -76,6 +80,7 @@ class Field:
     # Paires (nom, valeur) telles que declarees : rien ne garantit 0, 1, 2...
     enum_items: List[Tuple[str, int]] = dc_field(default_factory=list)
     enum_type: str = ""              # nom qualifie de l'enum
+    enum_base: str = ""              # type sous-jacent ("unsigned char"), "" si inconnu
 
     # Drapeaux
     is_static: bool = False
@@ -102,16 +107,24 @@ class Field:
         return not self.children
 
     @property
+    def scalar_type(self) -> str:
+        """Le type a lire dans la memoire : le type reel d'un alias, sinon type_name."""
+        return self.base_type or self.type_name
+
+    @property
     def enum_unsigned(self) -> bool:
         """Enum a type sous-jacent non signe : X = 200 sur un uint8_t se lit 200.
 
-        castxml, dans le format que lit pygccxml, ne donne pas le type
-        sous-jacent. Mais une valeur declaree qui ne tient qu'en non signe sur
-        la taille de l'enum ('enum class E : uint8_t { X = 200 }') ne laisse
-        aucun doute. Sinon, toutes les valeurs declarees se lisent de meme en
-        signe ou non : on garde le signe, comme avant.
+        Le compilateur donne ce type (enum_base). Il compte meme quand toutes les
+        valeurs declarees sont petites : sur 3 bits, 5 se lit 5 ou -3 selon lui.
+        Sans lui (modele construit a la main), une valeur declaree qui ne tient qu'en
+        non signe sur la taille de l'enum ne laisse aucun doute ; sinon, signe.
         """
-        if not self.enum_items or ENUM not in (self.kind, self.elem_kind):
+        if ENUM not in (self.kind, self.elem_kind):
+            return False
+        if self.enum_base:
+            return not is_signed_type(self.enum_base, element_size(self))
+        if not self.enum_items:
             return False
         bits = 8 * (element_size(self) or 4)
         return any(value >= 1 << (bits - 1) for _, value in self.enum_items)
@@ -119,6 +132,13 @@ class Field:
     @property
     def is_bitfield(self) -> bool:
         return self.bit_width is not None
+
+    @property
+    def bits_signed(self) -> bool:
+        """Un champ de bits se lit-il avec un signe ? -3 sur 5 bits se lit -3, pas 29."""
+        if self.kind == ENUM:
+            return not self.enum_unsigned
+        return is_signed_type(self.scalar_type, self.size)
 
     @property
     def is_flexible(self) -> bool:
@@ -156,6 +176,7 @@ class Field:
             "name": self.name,
             "label": self.label(),
             "type": self.type_name,
+            "base_type": self.base_type,
             "kind": self.kind,
             "offset": self.offset,
             "abs_offset": self.abs_offset,
@@ -172,6 +193,7 @@ class Field:
             "enum_values": list(self.enum_values),
             "enum_items": [[name, value] for name, value in self.enum_items],
             "enum_type": self.enum_type,
+            "enum_base": self.enum_base,
             "enum_unsigned": self.enum_unsigned,
             "is_static": self.is_static,
             "is_anonymous": self.is_anonymous,
@@ -422,11 +444,16 @@ class Struct:
         offset absolu, taille, type et bits. Deux programmes qui annoncent la
         meme empreinte lisent les memes octets de la meme facon. La meme valeur
         est emise en C++ (abi_checks.generated.h) et dans le JSON du modele.
+
+        Le type derriere un alias compte : 'typedef float Vitesse' devenu 'typedef int Vitesse'
+        ne change ni nom, ni taille, mais les octets ne se lisent plus pareil. De meme le
+        signe d'une enum. Un type sans alias ni enum non signee garde son empreinte.
         """
         parts = ["%s|%s|%s" % (self.name, self.size, self.align)]
         for f, _ in self.walk():
+            lu = "=" + f.base_type if f.base_type else "=unsigned" if f.enum_unsigned else ""
             parts.append("%s|%s|%s|%s|%s|%s" % (f.access_path, f.abs_offset, f.size,
-                                                f.type_name, f.bit_offset, f.bit_width))
+                                                f.type_name + lu, f.bit_offset, f.bit_width))
         return _fnv1a64("\n".join(parts))
 
     def padding_spans(self) -> List[Tuple[int, int]]:
@@ -521,7 +548,7 @@ class TypeRef:
         """'const char*' : une chaine C, pas une adresse a exposer en entier."""
         return (self.is_pointer and self.base is not None
                 and self.base.kind == FUNDAMENTAL
-                and canonical_type(self.base.type_name, 1) in ("char", "signed char",
+                and canonical_type(self.base.scalar_type, 1) in ("char", "signed char",
                                                                "unsigned char"))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -714,6 +741,14 @@ def canonical_type(type_name: str, size: Optional[int] = None) -> str:
         small, large = SIZED_ALIASES[bare]
         return large if size == 8 else small
     return name
+
+
+def is_signed_type(type_name: str, size: Optional[int] = None) -> bool:
+    """Type entier signe ? 'char' l'est (x86) ; wchar_t, 4 octets sous Linux seulement."""
+    canon = canonical_type(type_name, size)
+    if canon == "wchar_t":
+        return size == 4
+    return canon not in ("bool", "char8_t", "char16_t", "char32_t") and "unsigned" not in canon
 
 
 def printf_for(type_name: str, size: Optional[int] = None):

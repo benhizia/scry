@@ -96,7 +96,8 @@ def test_tableau_de_structures_expanse(tmp_path):
         # Les membres de chaque element sont a leur offset reel : c'est le
         # decalage de base qui les suit, pas une arithmetique du relecteur.
         assert "int %d 4 1 -1 - steps[%d].height_cm" % (offset + 4, i) in text
-        assert "enum %d 1 1 0 - steps[%d].phase" % (offset, i) in text
+        # MovePhase est sur un uint8_t : non signee, meme si aucune valeur ne le montre.
+        assert "uint %d 1 1 0 - steps[%d].phase" % (offset, i) in text
     assert "steps[4]" not in text                  # ni un cinquieme
     assert "steps.[]" not in text                  # ni l'ancienne forme
 

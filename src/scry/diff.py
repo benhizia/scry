@@ -25,7 +25,8 @@ FORMAT_VERSION = 1
 
 # Proprietes d'un champ qui font son layout. Un changement de l'une d'elles
 # casse les lecteurs par offset.
-FIELD_KEYS = ("abs_offset", "size", "type", "kind", "array_len", "bit_width", "bit_offset")
+FIELD_KEYS = ("abs_offset", "size", "type", "base_type", "kind", "array_len", "bit_width",
+              "bit_offset", "enum_base")
 STRUCT_KEYS = ("size", "align")
 # Proprietes de la plateforme qui changent le layout.
 PLATFORM_KEYS = ("compiler", "arch", "std", "cl_flags", "defines", "extra_cflags")
@@ -153,6 +154,10 @@ def _compare_struct(name: str, a: Dict[str, Any], b: Dict[str, Any]) -> StructDi
     d.added = sorted(set(fb) - set(fa))
     for path in sorted(set(fa) & set(fb)):
         for key in FIELD_KEYS:
+            # Un export plus ancien n'a pas les cles recentes (base_type, enum_base) : ne pas
+            # savoir n'est pas un ecart.
+            if key not in fa[path] or key not in fb[path]:
+                continue
             if fa[path].get(key) != fb[path].get(key):
                 d.changes.append((path, key, fa[path].get(key), fb[path].get(key)))
     return d

@@ -418,6 +418,20 @@ des éléments `<Base type=… virtual=… offset=…>`, que pygccxml ne lit pas
 `parsing/castxml_bases.py` enveloppe le scanner SAX de pygccxml pour les
 recueillir. Silencieux : sans cela, les membres hérités seraient mal placés.
 
+**Un `typedef` de scalaire n'a pas de nature connue.** `decl_string` d'un membre
+`Vitesse v;` donne `::Vitesse`, pas `float`. Silencieux : l'IHM n'affichait rien,
+et le `.rvndesc` en faisait un entier signé. `Field.type_name` garde l'alias,
+pour l'affichage ; `Field.base_type` porte le type réel. Pour lire des octets,
+passer par `Field.scalar_type`.
+
+**Le type sous-jacent d'une enum n'est pas lu.** Il décide du signe : sur 3 bits,
+5 se lit 5 ou -3. castxml ne l'écrit que dans son format récent
+(`--castxml-output=1`), que `castxml_bases.simplify` ramène à ce que pygccxml sait
+lire. `char8_t`, `char16_t` et `char32_t`, inconnus de pygccxml, y sont ajoutés.
+
+**Un champ de bits sans nom (`int : 3;`) est une variable comme une autre.** C'est
+du bourrage : il est écarté.
+
 **`declarations.is_class()` répond vrai sur un pointeur vers une classe.**
 Tester `is_pointer()` d'abord.
 
@@ -508,6 +522,22 @@ avec les profils de `[verify] gnu_profiles`. Le pendant de `/MDd` y est
 même façon : le profil `debug` par défaut échoue tant que castxml n'a pas vu
 la macro (`[castxml] extra_cflags`). C'est ce qui rend la vérification d'ABI
 possible en CI Linux, avec `pip install castxml`.
+
+**Structures `packed` sous gcc.** gcc et clang ne sont pas toujours d'accord sur
+`__attribute__((packed))` quand un membre n'est pas un type simple (il a des
+membres privés, une base, une méthode virtuelle) : gcc 12 peut garder son
+alignement là où clang le serre. Scry donne la réponse de clang. `scry verify`
+le voit quand `sizeof`, `alignof` ou l'offset d'un membre direct change.
+
+**Structures au hasard.** `tests/structures_alea.py` tire des types C++ au sort
+(bits, unions, bases, tableaux, alias, packing) et compare Scry au compilateur,
+bit par bit et valeur par valeur. La suite en rejoue trois lots. Pour chercher
+du neuf, avant une livraison ou après un changement de compilateur :
+
+```bash
+python tests/structures_alea.py --lots 200 --graine 5000
+python tests/structures_alea.py --lots 200 --wsl Debian   # l'ABI de Linux, depuis Windows
+```
 
 | Profil gnu par défaut | Options | Effet sur le layout |
 |---|---|---|

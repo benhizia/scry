@@ -33,7 +33,7 @@ def field_context(fld: model.Field) -> Dict:
     # std::atomic<T> se lit comme un T a la meme place (load() n'est pas possible : le
     # visualiseur lit des octets, pas l'objet).
     value = fld.atomic_value or fld
-    fmt = model.printf_for(value.type_name, value.size)
+    fmt = model.printf_for(value.scalar_type, value.size)
     is_char_array = fld.kind == model.ARRAY and fld.elem_type in (
         "char", "signed char", "unsigned char")
 
@@ -51,6 +51,8 @@ def field_context(fld: model.Field) -> Dict:
         "elem_type": fld.elem_type,
         "bit_width": fld.bit_width,
         "bit_offset": fld.bit_offset,
+        "bit_signed": fld.is_bitfield and fld.bits_signed,
+        "bit_bool": fld.is_bitfield and model.canonical_type(fld.scalar_type) == "bool",
         "enum_values": list(fld.enum_values),
         "is_static": fld.is_static,
         "is_anonymous": fld.is_anonymous,
