@@ -79,7 +79,7 @@ from scry.parsing.comments import SourceComments
 castxml_bases.install()
 
 
-CACHE_FORMAT = "bases-1"
+CACHE_FORMAT = "epic-1"
 
 
 def _file_stamp(path: str) -> str:
@@ -239,6 +239,7 @@ class Introspector(object):
             include_paths=list(self.cfg.include_paths),
             define_symbols=list(self.cfg.defines),
             cflags=" ".join(cflags),
+            castxml_epic_version=1,     # voir castxml_bases : le type sous-jacent des enums
         )
 
         if self.cfg.compiler == "msvc":
@@ -939,6 +940,10 @@ class Introspector(object):
             is_static = bool(getattr(var.type_qualifiers, "has_static", False))
             if is_static and not self.cfg.include_static:
                 continue
+            # 'int : 3;' : des bits de bourrage, pas une donnee. Le C++ ne sait ni les lire ni
+            # les nommer ; ils devenaient un champ '<struct@8>' a la valeur sans signification.
+            if not var.name and getattr(var, "bits", None) is not None:
+                continue
             access = getattr(var, "access_type", None)
             access = str(access) if access is not None else "public"
             if access != "public" and not self.cfg.include_non_public:
@@ -1026,6 +1031,7 @@ class Introspector(object):
                 fld.enum_items = list(sub.enum_items)
                 fld.enum_values = list(sub.enum_values)
                 fld.enum_type = sub.enum_type
+                fld.enum_base = sub.enum_base
             return
 
         # --- pointeur -------------------------------------------------------
@@ -1063,6 +1069,7 @@ class Introspector(object):
                 fld.enum_items = [(name, int(value)) for name, value in enum_decl.values]
                 fld.enum_values = [name for name, _ in fld.enum_items]
                 fld.enum_type = _qualified_name(enum_decl)
+                fld.enum_base = castxml_bases.underlying_type(enum_decl)
                 fld.qualified_type = fld.enum_type
                 fld.type_name = enum_decl.name or fld.type_name
             except Exception:
@@ -1079,6 +1086,9 @@ class Introspector(object):
         # --- fondamental ------------------------------------------------------
         if declarations.is_fundamental(t):
             fld.kind = model.FUNDAMENTAL
+            # 'typedef float Vitesse;' : type_name est l'alias, que rien d'autre ne relie a float.
+            if t.decl_string != model.canonical_type(fld.type_name, fld.size):
+                fld.base_type = t.decl_string
             return
 
         fld.kind = model.UNKNOWN

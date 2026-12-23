@@ -5,10 +5,9 @@ castxml ne rapporte que les commentaires Doxygen attaches par clang
 '///' place avant un membre qui porte aussi un '///<' est perdu. Or les
 headers tiers documentent le plus souvent avec de simples '//'.
 
-On ne touche donc pas au header, et on n'active pas la sortie epic de castxml,
-qui changerait le format XML pour toute la chaine : castxml donne deja le
-fichier et la ligne de chaque declaration, il suffit de relire le source a cet
-endroit. Sont retenus :
+On ne touche donc pas au header, et on ecarte les commentaires que castxml
+rapporte (castxml_bases.simplify) : castxml donne deja le fichier et la ligne de
+chaque declaration, il suffit de relire le source a cet endroit. Sont retenus :
 
   * le bloc de commentaires colle au-dessus de la declaration, sans ligne vide
     entre les deux, en '//' comme en '/* */' ;

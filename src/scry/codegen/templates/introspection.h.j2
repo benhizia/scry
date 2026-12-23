@@ -71,14 +71,33 @@ inline long long read_sint(const std::uint8_t* base, std::size_t offset, std::si
     return static_cast<long long>(raw);
 }
 
-// Champ de bits : on lit l'unite de stockage, de 'size' octets, puis on extrait.
+// Champ de bits : 'offset' est l'octet de son premier bit, 'bit_offset' le bit dans cet octet.
+// On lit les seuls octets qui le contiennent. Lire 'size' octets (la taille du type) depuis
+// cet octet debordait de la structure pour son dernier champ, et en perdait la fin dans une
+// structure 'packed', ou il peut s'etaler sur un octet de plus que son type.
 inline unsigned long long read_bits(const std::uint8_t* base, std::size_t offset,
-                                    std::size_t size, unsigned bit_offset, unsigned bit_width)
+                                    std::size_t /*size*/, unsigned bit_offset, unsigned bit_width)
 {
-    unsigned long long word = 0;
-    std::memcpy(&word, base + offset, size < sizeof(word) ? size : sizeof(word));
-    const unsigned long long mask = (bit_width >= 64u) ? ~0ull : ((1ull << bit_width) - 1ull);
-    return (word >> bit_offset) & mask;
+    unsigned long long out = 0;
+    unsigned got = 0;
+    for (std::size_t i = offset + bit_offset / 8u; got < bit_width; ++i) {
+        const unsigned skip = (got == 0u) ? bit_offset % 8u : 0u;
+        out |= static_cast<unsigned long long>(base[i] >> skip) << got;
+        got += 8u - skip;
+    }
+    return (bit_width >= 64u) ? out : (out & ((1ull << bit_width) - 1ull));
+}
+
+// Le meme, signe etendu : -3 sur 5 bits se lit -3, pas 29.
+inline long long read_sbits(const std::uint8_t* base, std::size_t offset, std::size_t size,
+                            unsigned bit_offset, unsigned bit_width)
+{
+    unsigned long long raw = read_bits(base, offset, size, bit_offset, bit_width);
+    if (bit_width > 0u && bit_width < 64u) {
+        const unsigned long long sign = 1ull << (bit_width - 1u);
+        raw = (raw ^ sign) - sign;
+    }
+    return static_cast<long long>(raw);
 }
 
 namespace detail {
@@ -202,14 +221,18 @@ if (detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}
 }
 {% else %}
 detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Leaf, {{ f.color }}{{ docarg }});
-{% if f.bit_width %}
+{% if f.bit_width and f.bit_bool %}
+ImGui::Text("%s", read_bits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}) ? "true" : "false");
+{% elif f.bit_width and f.kind != 'enum' and f.bit_signed %}
+ImGui::Text("%lld", read_sbits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}));
+{% elif f.bit_width and f.kind != 'enum' %}
 ImGui::Text("%llu", read_bits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}));
 {% elif f.kind == 'pointer' %}
 ImGui::Text("0x%016llX", static_cast<unsigned long long>(read_at<std::uintptr_t>({{ base }}, {{ f.offset }})));
 {% elif f.kind == 'enum' and f.enum_unsigned %}
 {
     // Type sous-jacent non signe : X = 200 sur un uint8_t reste 200.
-    const unsigned long long v = read_bits({{ base }}, {{ f.offset }}, {{ f.size or 4 }}, 0u, {{ 8 * (f.size or 4) }}u);
+    const unsigned long long v = read_bits({{ base }}, {{ f.offset }}, {{ f.size or 4 }}, {{ f.bit_offset or 0 }}u, {{ f.bit_width or 8 * (f.size or 4) }}u);
     const char* name = nullptr;
     switch (v) {
 {% for value, label in f.enum_cases %}
@@ -224,7 +247,11 @@ ImGui::Text("0x%016llX", static_cast<unsigned long long>(read_at<std::uintptr_t>
 }
 {% elif f.kind == 'enum' %}
 {
+{% if f.bit_width %}
+    const long long v = read_sbits({{ base }}, {{ f.offset }}, {{ f.size or 4 }}, {{ f.bit_offset or 0 }}u, {{ f.bit_width }}u);
+{% else %}
     const long long v = read_sint({{ base }}, {{ f.offset }}, {{ f.size or 4 }});
+{% endif %}
     const char* name = nullptr;
     switch (v) {
 {% for value, label in f.enum_cases %}

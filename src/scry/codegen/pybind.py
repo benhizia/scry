@@ -117,7 +117,7 @@ def vector_mode(elem: Optional[model.Field]) -> str:
     if elem is None:
         return ""
     if elem.kind == model.FUNDAMENTAL:
-        canon = model.canonical_type(elem.type_name, elem.size)
+        canon = model.canonical_type(elem.scalar_type, elem.size)
         return "" if canon == "bool" or canon in model.WIDE_CHARS else "numeric"
     if elem.kind == model.ENUM or elem.kind in model.AGGREGATES:
         return "view"
@@ -487,7 +487,7 @@ class Binder(object):
                     continue
                 self._view(elem)
                 info["hint"] = "ArrayView[%s]" % elem.py_path
-            elif _numeric_pointee(ptr.type_name):
+            elif _numeric_pointee(ptr.scalar_type):
                 # Pointeur vers un fondamental : vue numpy, comme un vector
                 # numerique. Le C++ genere choisit par if constexpr.
                 info["hint"] = "numpy.ndarray"
@@ -668,7 +668,7 @@ class Binder(object):
         if f.kind in (model.FUNDAMENTAL, model.ENUM):
             hint = (self.enum_by_key[f.enum_type].py_path
                     if f.kind == model.ENUM and f.enum_type in self.enum_by_key
-                    else _scalar_hint(f.type_name, f.size))
+                    else _scalar_hint(f.scalar_type, f.size))
             return line("value"), hint
         if f.kind == model.POINTER:
             target = self.by_key.get(f.qualified_type) if f.qualified_type else None
@@ -825,7 +825,7 @@ class Binder(object):
         if elem is None:
             return False, "type inconnu"
         if elem.kind == model.FUNDAMENTAL:
-            return True, _scalar_hint(elem.type_name, elem.size)
+            return True, _scalar_hint(elem.scalar_type, elem.size)
         if elem.kind == model.ENUM:
             e = self.enum_by_key.get(elem.enum_type)
             if e is None:
@@ -973,11 +973,11 @@ class Binder(object):
             scalar_prop = ('%s.def_property_readonly("%s", [](const %s& o) { return o.%s; });'
                            % (c, py, al, name))
         if f.is_bitfield:
-            return scalar_prop, _scalar_hint(f.type_name, f.size)
+            return scalar_prop, _scalar_hint(f.scalar_type, f.size)
         if f.kind in (model.FUNDAMENTAL, model.ENUM):
             hint = (self.enum_by_key[f.enum_type].py_path
                     if f.kind == model.ENUM and f.enum_type in self.enum_by_key
-                    else _scalar_hint(f.type_name, f.size))
+                    else _scalar_hint(f.scalar_type, f.size))
             if flattened:
                 return scalar_prop, hint
             return ('detail::field(%s, "%s", &%s::%s, %s);'
@@ -1035,7 +1035,7 @@ class Binder(object):
                 return None, "enum %s non enregistree" % (v.enum_type or v.type_name)
             hint = self.enum_by_key[v.enum_type].py_path
         else:
-            hint = _scalar_hint(v.type_name, v.size)
+            hint = _scalar_hint(v.scalar_type, v.size)
         lire = "[](const %s& o) { return o.%s.load(); }" % (al, name)
         if not writable:
             return '%s.def_property_readonly("%s", %s);' % (c, py, lire), hint
