@@ -12,7 +12,7 @@ import pytest
 import structures_alea
 import toolchain
 from scry import diff, model
-from scry.codegen import raven
+from scry.codegen import generator, raven
 from scry.config import load_config
 from scry.parsing.introspect import Introspector
 from scry.runtime import memory
@@ -61,6 +61,13 @@ def test_un_alias_garde_la_nature_de_son_type(alias):
     source = memory.BufferSource(bytes(octets))
     assert memory.decode(source, champs["vitesse"]) == "-10"
     assert memory.decode(source, champs["altitude"]) == "65535"
+
+
+def test_le_cpp_genere_lit_le_type_reel(alias):
+    # Sous Linux, read_at<std::_Hashtable<..., std::hash<string>, ...>::size_type> ne compilait pas.
+    champs = {f.name: f for f in alias["Mesure"].fields}
+    contexte = generator.field_context(champs["vitesse"])
+    assert contexte["read_type"] == "float" and contexte["type"].endswith("alias::Vitesse")
 
 
 def test_caracteres_unicode_ont_une_taille(alias):

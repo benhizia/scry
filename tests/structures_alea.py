@@ -117,7 +117,7 @@ class Type(object):
         self.virtuel = virtuel  # a une base virtuelle, directe ou non
         # Le plus grand alignas a l'interieur : en demander un plus petit est une erreur.
         self.aligne = 16
-        self.construit = False  # a un constructeur (virtuel) : interdit dans un type anonyme
+        self.construit = False  # a un constructeur (virtuel, atomic) : interdit dans un anonyme
 
 
 class Tirage(object):
@@ -391,6 +391,8 @@ class Tirage(object):
             # membre, n'a pas de statique.
             if any(t.construit and re.search(r"\b%s\b" % t.nom, "\n".join(li)) for t in self.types):
                 continue
+            if not m and atomique("\n".join(li)):
+                continue
             if re.search(r"^ *static" if m else r"^ *(static|typedef|int f_)", "\n".join(li), re.M):
                 continue
             lignes += li
@@ -533,9 +535,15 @@ class Tirage(object):
         t.construit = (
             polymorphe
             or virtuel
+            or atomique(corps)
             or any(x.construit for x in self.types if re.search(r"\b%s\b" % x.nom, corps))
         )
         return t
+
+
+def atomique(texte):
+    """std::atomic a un constructeur : g++ le refuse dans un type anonyme, MSVC l'accepte."""
+    return toolchain.KIND == "gnu" and "std::atomic" in texte
 
 
 # -- le programme qui dit la verite -------------------------------------------

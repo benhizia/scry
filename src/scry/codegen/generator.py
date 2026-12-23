@@ -41,7 +41,10 @@ def field_context(fld: model.Field) -> Dict:
         "name": fld.name,
         "label": fld.label(),
         "type": fld.type_name,
-        "read_type": value.type_name,  # type lu par read_at (celui de la valeur d'un atomic)
+        # Type lu par read_at (celui de la valeur d'un atomic) : le type reel, pas l'alias. Le nom
+        # d'un alias interne a la STL (_Hashtable<..., std::hash<string>, ...>::size_type) sort
+        # abrege de castxml, et ne se recompile pas.
+        "read_type": value.scalar_type,
         "kind": fld.kind,
         "offset": fld.offset,          # relatif au parent, utilise par le template
         "abs_offset": fld.abs_offset,  # depuis la racine, utilise par l'UI et le SHM
