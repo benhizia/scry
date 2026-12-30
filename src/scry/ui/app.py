@@ -103,11 +103,11 @@ class AppState(object):
             return None
         return tree_mod.find(self.tree, self.selection) or self.tree
 
-    def visible_ids(self):
+    def visible_fields(self):
         """Filtre memorise : recalcule seulement si l'arbre ou le texte change."""
         key = (id(self.tree), self.filter)
         if self._visible[:2] != key:
-            ids = tree_mod.filter_ids(self.tree, self.filter) if self.tree else None
+            ids = tree_mod.filter_fields(self.tree, self.filter) if self.tree else None
             self._visible = (key[0], key[1], ids)
         return self._visible[2]
 
@@ -350,7 +350,7 @@ def _members_panel(state, reserve):
     if picked:
         state.selection = picked
     picked = render.render_members(state.tree, state.selection, state.source,
-                                   state.visible_ids(), -reserve)
+                                   state.visible_fields(), -reserve)
     if picked:
         state.selection = picked
 

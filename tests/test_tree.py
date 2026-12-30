@@ -72,7 +72,7 @@ def test_pas_de_trous_entre_elements_de_tableau():
     arr = _f("t", 0, 16, kind=model.ARRAY, children=[elem], array_len=4)
     s = model.Struct(name="A", size=16, fields=[arr])
     node = tree.build_tree(s).children[0]
-    assert [c.label for c in node.children] == ["[]"]
+    assert [c.label for c in node.children] == ["[0]", "[1]", "[2]", "[3]"]
 
 
 def test_filtre_garde_les_ancetres():
@@ -80,10 +80,10 @@ def test_filtre_garde_les_ancetres():
     s = model.Struct(name="S", size=16, fields=[
         _f("a", 0, 4), _f("pos", 8, 8, kind=model.STRUCT, children=inner)])
     root = tree.build_tree(s)
-    keep = tree.filter_ids(root, "LAT")
-    ids = {n.label for n, _ in root.walk() if n.id in keep}
+    keep = tree.filter_fields(root, "LAT")
+    ids = {n.label for n, _ in root.walk() if tree.is_kept(n, keep)}
     assert ids == {"S", "pos", "latitude"}
-    assert tree.filter_ids(root, "  ") is None
+    assert tree.filter_fields(root, "  ") is None
 
 
 def test_find_et_segments():
@@ -106,3 +106,49 @@ def test_base_polymorphe_et_base_virtuelle_dans_l_arbre():
     assert labels == ["(base) Poly", "(base virtuelle) VB", "x", "[padding 4 o]"]
     assert [n.label for n in root.children[0].children] == ["[vptr 8 o]", "p", "[padding 4 o]"]
     assert root.children[1].note == "base virtuelle"
+
+
+def _tableau_de_structs():
+    """struct S { char c; struct P { double a; int b; } p[3]; } : 16 octets par element."""
+    membres = [_f("a", 0, 8, base=8, type_name="double", access_path="obj.p[0].a"),
+               _f("b", 8, 4, base=8, access_path="obj.p[0].b")]
+    elem = _f("[]", 0, 16, base=8, kind=model.STRUCT, type_name="P", children=membres,
+              access_path="obj.p[0]")
+    arr = _f("p", 8, 48, kind=model.ARRAY, children=[elem], array_len=3, elem_type="::P",
+             elem_kind=model.STRUCT, access_path="obj.p")
+    return model.Struct(name="S", size=56, fields=[_f("c", 0, 1), arr])
+
+
+def test_tableau_de_structs_un_noeud_par_element():
+    """Un seul element '[]' s'affichait, celui que decrit le modele."""
+    s = _tableau_de_structs()
+    root = tree.build_tree(s)
+    p = next(c for c in root.children if c.label == "p[3]")
+    assert p.has_children
+    assert [(c.label, c.offset, c.size) for c in p.children] == [
+        ("[0]", 8, 16), ("[1]", 24, 16), ("[2]", 40, 16)]
+    dernier = p.children[2]
+    assert [(c.label, c.offset) for c in dernier.children] == [
+        ("a", 40), ("b", 48), ("[padding 4 o]", 52)]
+    assert dernier.children[1].field.access_path == "obj.p[2].b"
+    assert tree.find(root, dernier.children[1].id) is dernier.children[1]
+    # Le modele, lui, n'a pas bouge.
+    assert [f.abs_offset for f in s.fields[1].children[0].children] == [8, 16]
+    # Le filtre vaut pour tous les elements.
+    keep = tree.filter_fields(root, "double")
+    assert [n.label for n, _ in root.walk() if tree.is_kept(n, keep)] == [
+        "S", "p[3]", "[0]", "a", "[1]", "a", "[2]", "a"]
+
+
+def test_grand_tableau_cree_a_l_ouverture_et_borne():
+    n = tree.MAX_ELEMENTS + 10
+    arr = _f("t", 0, 4 * n, kind=model.ARRAY, array_len=n, elem_type="int",
+             elem_kind=model.FUNDAMENTAL)
+    texte = _f("nom", 4 * n, 32, kind=model.ARRAY, array_len=32, elem_type="char",
+               elem_kind=model.FUNDAMENTAL)
+    root = tree.build_tree(model.Struct(name="S", size=4 * n + 32, fields=[arr, texte]))
+    t, nom = root.children
+    assert t.has_children and t._children is None      # rien n'est cree avant l'ouverture
+    assert len(t.children) == tree.MAX_ELEMENTS
+    assert t.note == "%d premiers elements" % tree.MAX_ELEMENTS
+    assert not nom.has_children                         # un char[32] se lit comme un texte

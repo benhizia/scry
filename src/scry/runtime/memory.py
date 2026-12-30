@@ -13,7 +13,9 @@ inclut des static_assert pour transformer ce risque silencieux en erreur de
 compilation.
 """
 
+import re
 import struct
+from dataclasses import replace
 from typing import Optional
 
 from scry import model
@@ -81,6 +83,48 @@ class BufferSource(MemorySource):
         return bytes(self.buffer[offset:offset + size])
 
 
+# Dimensions restantes de l'element d'un tableau : 'int [3][4]' -> 'int', 3, '[4]'.
+_DIMS_RE = re.compile(r"^(.*?) ?\[(\d+)\]((?:\[\d+\])*)$")
+
+# Valeurs montrees sur la ligne d'un tableau ; au-dela, '...'.
+MAX_SHOWN = 8
+
+
+def element(field: model.Field, index: int) -> model.Field:
+    """L'element index d'un tableau, decrit comme un membre a son offset.
+
+    Le modele ne decrit qu'un element type, '[]', a l'offset du premier (les suivants
+    ont le meme layout). Ses enfants eventuels restent ceux du premier element : a
+    l'appelant de les decaler de index * pas.
+    """
+    stride = field.size // field.array_len
+    place = dict(name="[%d]" % index, offset=index * stride,
+                 abs_offset=field.abs_offset + index * stride,
+                 access_path="%s[%d]" % (field.access_path, index))
+    if field.children:
+        return replace(field.children[0], **place)
+    out = model.Field(type_name=field.elem_type or "", kind=field.elem_kind or model.UNKNOWN,
+                      size=stride, enum_items=field.enum_items, enum_values=field.enum_values,
+                      enum_type=field.enum_type, enum_base=field.enum_base, **place)
+    dims = _DIMS_RE.match(out.type_name)
+    if dims:                                # 'int m[2][3]' : l'element est un int [3]
+        base, length, rest = dims.groups()
+        out.kind, out.elem_kind = model.ARRAY, field.elem_kind
+        out.array_len = int(length)
+        out.elem_type = "%s %s" % (base, rest) if rest else base
+    return out
+
+
+def _array_text(source: MemorySource, field: model.Field) -> Optional[str]:
+    """'[1.5, 2, 3]' pour un tableau de scalaires ; None pour un tableau de structures."""
+    if not field.array_len or not field.size:
+        return None
+    values = [decode(source, element(field, i)) for i in range(min(field.array_len, MAX_SHOWN))]
+    if None in values:
+        return None
+    return "[%s%s]" % (", ".join(values), ", ..." if field.array_len > MAX_SHOWN else "")
+
+
 def decode(source: MemorySource, field: model.Field) -> Optional[str]:
     """Valeur lisible d'un champ, ou None si non decodable."""
     if source is None or field.size is None or field.is_static:
@@ -124,6 +168,8 @@ def decode(source: MemorySource, field: model.Field) -> Optional[str]:
             return None
         text = raw.split(b"\x00", 1)[0]
         return '"%s"' % text.decode("utf-8", errors="replace")
+    if field.kind == model.ARRAY:
+        return _array_text(source, field)
 
     if field.kind == model.FUNDAMENTAL:
         fmt = struct_format(field.scalar_type, field.size)

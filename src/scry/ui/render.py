@@ -86,7 +86,7 @@ def _toggled_open():
 
 
 def _row(node, selection, source, visible, picked, depth):
-    if visible is not None and node.id not in visible:
+    if not tree_mod.is_kept(node, visible):
         return
 
     imgui.table_next_row()
@@ -94,14 +94,15 @@ def _row(node, selection, source, visible, picked, depth):
     # L'id doit rester pousse jusqu'apres tree_pop : la pile d'ids est LIFO.
     imgui.push_id(node.id)
 
-    leaf = not node.children
+    leaf = not node.has_children
     flags = TREE_LEAF if leaf else TREE_BRANCH
-    if not leaf and depth < 2:
+    if not leaf and depth < 2 and node.kind != model.ARRAY:
         flags |= _flag("TREE_NODE_DEFAULT_OPEN")
     if node.id == selection:
         flags |= _flag("TREE_NODE_SELECTED")
     set_open = getattr(imgui, "set_next_item_open", None)
-    if visible is not None and not leaf and set_open is not None:
+    if visible is not None and not leaf and node.kind != model.ARRAY \
+            and set_open is not None:
         set_open(True)  # un filtre actif deplie les branches qui correspondent
 
     imgui.push_style_color(imgui.COLOR_TEXT, *color_of(node))
