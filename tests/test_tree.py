@@ -150,5 +150,15 @@ def test_grand_tableau_cree_a_l_ouverture_et_borne():
     t, nom = root.children
     assert t.has_children and t._children is None      # rien n'est cree avant l'ouverture
     assert len(t.children) == tree.MAX_ELEMENTS
-    assert t.note == "%d premiers elements" % tree.MAX_ELEMENTS
+    assert t.note == "%d premiers éléments" % tree.MAX_ELEMENTS
     assert not nom.has_children                         # un char[32] se lit comme un texte
+
+
+def test_unite_en_tete_de_commentaire():
+    arr = _f("tr", 0, 16, kind=model.ARRAY, array_len=4, elem_type="float",
+             elem_kind=model.FUNDAMENTAL, doc="[tr/min] par moteur")
+    root = tree.build_tree(model.Struct(name="S", size=20, fields=[
+        arr, _f("n", 16, 4, doc="compteur [sans unite]")]))
+    assert [(n.label, n.unit) for n, _ in root.walk()] == [
+        ("S", ""), ("tr[4]", "tr/min"), ("[0]", "tr/min"), ("[1]", "tr/min"),
+        ("[2]", "tr/min"), ("[3]", "tr/min"), ("n", "")]

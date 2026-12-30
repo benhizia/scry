@@ -51,7 +51,7 @@ def test_champ_de_bits():
         _f("bits", 4, 1, type_name="unsigned char", bit_width=3, bit_offset=2)])
     d = dict(inspector.facts(_node(tree.build_tree(s), "bits : 3"), s))
     assert d["Bits"] == "octet 4, bit 2, largeur 3"
-    assert d["Masque"] == "0x1C sur une unite de 1 o"
+    assert d["Masque"] == "0x1C sur une unité de 1 o"
     assert "offsetof" not in d          # invalide sur un champ de bits
     assert d["Lecture C++"] == "read_bits(base, 4, 1, 2, 3)"
 
@@ -60,7 +60,7 @@ def test_raison_du_padding():
     s = _struct()
     root = tree.build_tree(s)
     holes = [n for n in root.children if n.is_padding]
-    assert dict(inspector.facts(holes[0], s))["Raison"].startswith("octets inseres")
+    assert dict(inspector.facts(holes[0], s))["Raison"].startswith("octets insérés")
     assert dict(inspector.facts(holes[1], s))["Raison"].startswith("padding de fin")
 
 
@@ -76,7 +76,7 @@ def test_membre_prive_sans_offsetof():
     s = _struct()
     s.fields[0].access = "private"
     d = dict(inspector.facts(tree.build_tree(s).children[0], s))
-    assert d["Acces"].startswith("private")
+    assert d["Accès"].startswith("private")
     assert "offsetof" not in d
 
 

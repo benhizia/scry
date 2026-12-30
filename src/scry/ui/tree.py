@@ -12,6 +12,7 @@ from dataclasses import replace
 from typing import List, Optional, Set, Tuple
 
 from scry import model
+from scry.codegen.raven import unit_of
 from scry.runtime.memory import element
 
 PADDING = "padding"
@@ -121,8 +122,14 @@ class TreeNode(object):
         if self.field is None:
             return ""
         if _is_open_array(self.field) and self.field.array_len > MAX_ELEMENTS:
-            return "%d premiers elements" % MAX_ELEMENTS
+            return "%d premiers éléments" % MAX_ELEMENTS
         return TRUNCATION_NOTES.get(self.field.truncated, "")
+
+    @property
+    def unit(self) -> str:
+        """'m/s' quand le commentaire du membre commence par [m/s]. Les elements d'un tableau
+        ont celle du tableau."""
+        return unit_of(self.model_field) if self.model_field is not None else ""
 
     def walk(self, depth=0):
         yield self, depth

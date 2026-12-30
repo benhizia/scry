@@ -41,6 +41,7 @@ def ui(tmp_path):
     io.set_ini_filename("")
     # Le moteur de rendu s'occupe des textures : ici, personne ne les envoie.
     io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
+    app.theme.setup()
     state = app.AppState(cfg=load_config(ini))
     yield app, state, segment
     state.disconnect_shm()
@@ -165,4 +166,58 @@ def test_ouvrir_un_tableau_de_structures(ui, tmp_path):
     assert dict(state.facts())["offsetof"] == "offsetof(S, p[2].b)"
     _frames(app, state)
     state.toggle(p.id)
+    assert len(state.rows()) == 3
+
+
+def test_theme_a_l_echelle_de_l_ecran(ui):
+    app, state, _ = ui
+    theme = app.theme
+    for scale in (1.5, 1.0, 2.0):           # sans derive d'un ecran a l'autre
+        theme.apply_scale(scale)
+        _frames(app, state)
+        style = imgui.get_style()
+        assert (style.indent_spacing, style.font_scale_dpi) == (18 * scale, scale)
+    # Chaque police a sa licence a cote d'elle.
+    familles = {p.name.split("-")[0] for p in theme.FONTS_DIR.glob("*.ttf")}
+    assert familles == {"Inter", "JetBrainsMono"}
+    assert all((theme.FONTS_DIR / (f + "-OFL.txt")).is_file() for f in familles)
+
+
+def test_clic_sur_la_fleche_et_sur_la_ligne(ui, tmp_path, monkeypatch):
+    """Une vraie souris : la fleche ouvre, le reste de la ligne selectionne."""
+    app, state, _ = ui
+    header = tmp_path / "t.h"
+    header.write_text("struct S { int n; float f[4]; };\n", encoding="utf-8")
+    state.header = [str(header)]
+    state.reload()
+    positions = {}
+    ligne = app.render._row
+
+    def espion(node, depth, *a):
+        out = ligne(node, depth, *a)
+        positions[node.label] = (depth, imgui.get_item_rect_min().y)
+        return out
+    monkeypatch.setattr(app.render, "_row", espion)
+    colonne = {}
+    arbre = imgui.tree_node_ex
+    monkeypatch.setattr(app.render.imgui, "tree_node_ex", lambda *a: (
+        colonne.__setitem__(a[2], imgui.get_cursor_screen_pos().x), arbre(*a))[1])
+    _frames(app, state)
+
+    def clic(x, y):
+        io = imgui.get_io()
+        for down in (None, True, False):
+            io.add_mouse_pos_event(x, y)
+            if down is not None:
+                io.add_mouse_button_event(0, down)
+            _frames(app, state, 1)
+        _frames(app, state, 1)
+
+    y = positions["f[4]"][1] + 5
+    clic(colonne["f[4]"] + 8, y)
+    assert [n.label for n, _, _ in state.rows()] == ["S", "n", "f[4]", "[0]", "[1]", "[2]", "[3]"]
+    assert state.selected_node.is_root
+    clic(colonne["f[4]"] + 200, y)               # loin de la fleche, dans une autre colonne
+    assert state.selected_node.label == "f[4]"
+    clic(colonne["f[4]"] + 8, y)
     assert len(state.rows()) == 3

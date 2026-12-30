@@ -54,14 +54,16 @@ toute la fenêtre, en trois colonnes à séparateurs déplaçables :
 - **Membres** : une carte mémoire de sizeof octets, où le padding est hachuré
   en orange, puis un tree-table. L'arbre est dans la première colonne, et les
   trous de padding sont des lignes à leur offset. Un tableau s'ouvre sur ses
-  éléments, chacun à son offset.
+  éléments, chacun à son offset. Une unité en tête de commentaire (`[m/s]`) a sa
+  colonne.
 - **Inspecteur** : chemin d'accès, offsets absolu et relatif, bits, pas,
   valeurs d'enum, `offsetof` et lecture C++ copiables, octets bruts.
 
 `scry viewer --run` montre ce que le compilateur en fait : les mêmes lignes,
 dessinées par les fonctions générées. En mode « motif de démo », les deux IHM
 lisent exactement les mêmes octets et doivent afficher les mêmes valeurs. Seule
-l'IHM Python montre celles des tableaux de scalaires (`float[4]`).
+l'IHM Python montre celles des tableaux de scalaires (`float[4]`). Elles ont la
+même palette : le violet désigne la sélection, l'orange n'est que du padding.
 
 L'équivalent manuel :
 
@@ -249,7 +251,9 @@ src/
       shm.py                lecteur Python du même protocole
       watch.py              scry watch : les valeurs d'un canal, en console
     ui/
-      app.py                boucle ImGui
+      app.py                fenêtre et panneaux (imgui-bundle, GLFW)
+      theme.py              couleurs, polices, espacements : toute l'identité visuelle
+      fonts/                Inter et JetBrains Mono, avec leurs licences OFL
       tree.py               arbre d'affichage construit depuis le modèle
       render.py             rendu arbre + tableau
       inspector.py          inspecteur : ce que le modèle sait du nœud choisi

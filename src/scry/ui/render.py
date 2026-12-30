@@ -11,24 +11,10 @@ ou ils sont, pas seulement combien il y en a.
 
 from imgui_bundle import imgui
 
-from scry import model
 from scry.parsing.comments import without_banners
 from scry.runtime.memory import decode
+from scry.ui import theme
 from scry.ui import tree as tree_mod
-
-KIND_COLORS = {
-    model.FUNDAMENTAL: (0.75, 0.85, 1.00, 1.0),
-    model.ENUM: (0.95, 0.80, 0.50, 1.0),
-    model.POINTER: (0.90, 0.60, 0.60, 1.0),
-    model.ARRAY: (0.70, 0.90, 0.70, 1.0),
-    model.STRUCT: (0.85, 0.85, 0.85, 1.0),
-    model.UNION: (0.95, 0.70, 0.95, 1.0),
-    model.CLASS: (0.85, 0.85, 0.85, 1.0),
-    model.BASE: (0.65, 0.80, 0.90, 1.0),
-    tree_mod.PADDING: (0.95, 0.60, 0.25, 0.85),
-}
-DEFAULT_COLOR = (0.85, 0.85, 0.85, 1.0)
-NOTE_COLOR = (0.55, 0.55, 0.60, 1.0)
 
 Table = imgui.TableFlags_
 Column = imgui.TableColumnFlags_
@@ -43,7 +29,7 @@ TREE_LEAF = Node.span_all_columns | Node.no_tree_push_on_open | Node.leaf
 
 
 def color_of(node):
-    return KIND_COLORS.get(node.kind, DEFAULT_COLOR)
+    return theme.KINDS.get(node.kind, theme.TEXT)
 
 
 # ---------------------------------------------------------------------------
@@ -56,7 +42,7 @@ def render_members(rows, selection, source=None, height=0.0):
     height suit la convention ImGui : 0 remplit la hauteur restante, une
     valeur negative la remplit moins cette marge.
     """
-    if not imgui.begin_table("membres", 5, MEMBER_TABLE_FLAGS, (0.0, height)):
+    if not imgui.begin_table("membres", 6, MEMBER_TABLE_FLAGS, (0.0, height)):
         return None, None
     em = imgui.get_font_size()          # les largeurs suivent la police, donc l'ecran
     imgui.table_setup_scroll_freeze(0, 1)
@@ -65,7 +51,9 @@ def render_members(rows, selection, source=None, height=0.0):
     imgui.table_setup_column("Offset", Column.width_fixed, 4.5 * em)
     imgui.table_setup_column("Taille", Column.width_fixed, 4.5 * em)
     imgui.table_setup_column("Valeur", Column.width_stretch, 2.0)
+    imgui.table_setup_column("Unité", Column.width_fixed, 4.5 * em)
     imgui.table_headers_row()
+    theme.push_mono()
 
     picked = toggled = None
     clipper = imgui.ListClipper()
@@ -75,6 +63,7 @@ def render_members(rows, selection, source=None, height=0.0):
             clicked, switched = _row(node, depth, opened, node.id == selection, source)
             picked = node.id if clicked else picked
             toggled = node.id if switched else toggled
+    imgui.pop_font()
     imgui.end_table()
     return picked, toggled
 
@@ -86,8 +75,9 @@ def _row(node, depth, opened, selected, source):
     imgui.push_id(node.id)
 
     flags = TREE_BRANCH if node.has_children else TREE_LEAF
-    if selected:
-        flags |= Node.selected
+    if selected:                        # toute la hauteur de la ligne, pas celle du texte
+        imgui.table_set_bg_color(imgui.TableBgTarget_.row_bg0, _u32(theme.ACCENT_BG))
+        imgui.table_set_bg_color(imgui.TableBgTarget_.row_bg1, _u32(theme.ACCENT_BG))
     imgui.set_next_item_open(opened)
     imgui.set_cursor_pos_x(imgui.get_cursor_pos_x() + depth * imgui.get_style().indent_spacing)
     imgui.push_style_color(imgui.Col_.text, color_of(node))
@@ -102,7 +92,7 @@ def _row(node, depth, opened, selected, source):
     imgui.text(node.type_name)
     if node.note:
         imgui.same_line()
-        imgui.text_colored(NOTE_COLOR, "[%s]" % node.note)
+        imgui.text_colored(theme.MUTED, "[%s]" % node.note)
 
     imgui.table_next_column()
     if node.offset is not None:
@@ -115,6 +105,9 @@ def _row(node, depth, opened, selected, source):
     imgui.table_next_column()
     if source is not None and node.field is not None:
         imgui.text(_one_line(decode(source, node.field) or ""))
+
+    imgui.table_next_column()
+    imgui.text_disabled(node.unit)
     imgui.pop_id()
     return clicked, switched
 
@@ -147,7 +140,7 @@ def _u32(rgb, alpha=1.0, factor=1.0):
 
 def render_memory_map(root, selected=None):
     """Barre de sizeof octets : un segment par membre de premier niveau,
-    padding hachure en orange, plage du noeud selectionne encadree.
+    padding hachure en orange, plage du noeud selectionne encadree en violet.
     Retourne l'id du segment clique, ou None."""
     total = root.size
     if not total:
@@ -180,17 +173,17 @@ def render_memory_map(root, selected=None):
             _hatched(draw, a, b, y0, y1)
         else:
             # Deux teintes alternees pour distinguer des membres voisins.
-            factor = 0.55 if index % 2 else 0.42
+            factor = 0.50 if index % 2 else 0.36
             draw.add_rect_filled((a, y0), (b, y1), _u32(color_of(node), 1.0, factor))
-        draw.add_line((a, y0), (a, y1), _u32((0.08, 0.08, 0.10)))
+        draw.add_line((a, y0), (a, y1), _u32(theme.BG))
 
-    draw.add_rect((x0, y0), (x0 + width, y1), _u32((0.5, 0.5, 0.55)))
+    draw.add_rect((x0, y0), (x0 + width, y1), _u32(theme.LINE_STRONG))
 
-    white, muted = _u32((1.0, 1.0, 1.0)), _u32(NOTE_COLOR)
+    accent, muted = _u32(theme.ACCENT), _u32(theme.MUTED)
     if selected is not None and selected.offset is not None and selected.size:
         a = x0 + selected.offset * scale
         b = max(x0 + (selected.offset + selected.size) * scale, a + 2.0)
-        draw.add_rect((a - 1, y0 - 2), (b + 1, y1 + 2), white, thickness=2.0)
+        draw.add_rect((a - 1, y0 - 2), (b + 1, y1 + 2), accent, thickness=2.0)
 
     if under_mouse is not None:
         imgui.set_tooltip("%s\n@%d  %d o" % (under_mouse.label, under_mouse.offset,
@@ -207,7 +200,7 @@ def render_memory_map(root, selected=None):
         mark = "@%d" % selected.offset
         room = end_width + imgui.calc_text_size(mark).x + em
         mark_x = min(max(x0 + selected.offset * scale, x0 + 1.5 * em), x0 + width - room)
-        draw.add_text((mark_x, y_text), white, mark)
+        draw.add_text((mark_x, y_text), accent, mark)
     imgui.dummy((width, 1.4 * em))
 
     return under_mouse.id if clicked and under_mouse is not None else None
@@ -215,12 +208,12 @@ def render_memory_map(root, selected=None):
 
 def _hatched(draw, a, b, y0, y1):
     """Un trou de padding : fond pale et hachures obliques."""
-    color = KIND_COLORS[tree_mod.PADDING]
+    color = theme.PADDING
     height = y1 - y0
-    draw.add_rect_filled((a, y0), (b, y1), _u32(color, 0.25))
+    draw.add_rect_filled((a, y0), (b, y1), _u32(color, 0.15))
     draw.push_clip_rect((a, y0), (b, y1), True)
     x = a - height
     while x < b:
-        draw.add_line((x, y1), (x + height, y0), _u32(color, 0.9))
+        draw.add_line((x, y1), (x + height, y0), _u32(color, 0.75))
         x += height / 4
     draw.pop_clip_rect()

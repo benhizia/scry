@@ -24,15 +24,12 @@ from scry.codegen import generator as codegen
 from scry.config import load_config
 from scry.parsing.introspect import IntrospectionError, Introspector
 from scry.runtime import memory
-from scry.ui import inspector, render
+from scry.ui import inspector, render, theme
 from scry.ui import tree as tree_mod
 
 MEMORY_NONE = "none"
 MEMORY_DEMO = "demo"
 MEMORY_SHM = "shm"
-
-ERROR_COLOR = (1.0, 0.45, 0.40, 1.0)
-PADDING_COLOR = (0.95, 0.60, 0.25, 1.0)
 
 
 Window = imgui.WindowFlags_
@@ -41,7 +38,7 @@ Column = imgui.TableColumnFlags_
 
 ROOT_FLAGS = (Window.no_decoration | Window.no_move | Window.no_saved_settings
               | Window.no_bring_to_front_on_focus | Window.no_scroll_with_mouse)
-LAYOUT_FLAGS = Table.resizable | Table.borders_inner_v
+LAYOUT_FLAGS = Table.resizable | Table.no_pad_outer_x
 LIST_FLAGS = Table.row_bg | Table.scroll_y | Table.sizing_stretch_prop
 
 
@@ -218,7 +215,7 @@ class AppState(object):
         try:
             self.last_generated = codegen.generate(self.structs, self.cfg)
         except Exception as exc:
-            self.error = "Generation impossible : %s" % exc
+            self.error = "Génération impossible : %s" % exc
 
 
 # ---------------------------------------------------------------------------
@@ -228,29 +225,29 @@ def _toolbar(state):
     if imgui.button("Recharger"):
         state.reload()
     imgui.same_line()
-    if imgui.button("Generer le C++"):
+    if imgui.button("Générer le C++"):
         state.generate()
 
     imgui.same_line()
     imgui.text_disabled("|")
     imgui.same_line()
-    imgui.text("Memoire")
+    imgui.text("Mémoire")
     imgui.same_line()
     if imgui.radio_button("aucune", state.memory == MEMORY_NONE):
         state.set_memory(MEMORY_NONE)
     imgui.same_line()
-    if imgui.radio_button("motif de demo", state.memory == MEMORY_DEMO):
+    if imgui.radio_button("motif de démo", state.memory == MEMORY_DEMO):
         state.set_memory(MEMORY_DEMO)
     if imgui.is_item_hovered():
-        imgui.set_tooltip("Buffer rempli par (i * 7 + 3) % 251, decode via les offsets.\n"
-                          "Le visualiseur C++ (scry viewer) lit exactement les memes "
-                          "octets :\nles valeurs des deux IHM doivent coincider.")
+        imgui.set_tooltip("Buffer rempli par (i * 7 + 3) % 251, décodé via les offsets.\n"
+                          "Le visualiseur C++ (scry viewer) lit exactement les mêmes "
+                          "octets :\nles valeurs des deux IHM doivent coïncider.")
     imgui.same_line()
-    if imgui.radio_button("memoire partagee", state.memory == MEMORY_SHM):
+    if imgui.radio_button("mémoire partagée", state.memory == MEMORY_SHM):
         state.set_memory(MEMORY_SHM)
     if imgui.is_item_hovered():
-        imgui.set_tooltip("Canal Scry publie par un processus C++ (scry producer, ou\n"
-                          "scry::shm::Publisher dans l'application). Relu a chaque frame.")
+        imgui.set_tooltip("Canal Scry publié par un processus C++ (scry producer, ou\n"
+                          "scry::shm::Publisher dans l'application). Relu à chaque image.")
     imgui.same_line()
     em = imgui.get_font_size()
     imgui.set_next_item_width(9 * em)
@@ -261,7 +258,7 @@ def _toolbar(state):
             state.set_memory(MEMORY_NONE)
     if state.shm_error:
         imgui.same_line()
-        imgui.text_colored(ERROR_COLOR, "!")
+        imgui.text_colored(theme.ERROR, "!")
         imgui.set_item_tooltip(state.shm_error)
 
     imgui.same_line()
@@ -270,7 +267,7 @@ def _toolbar(state):
     imgui.text("Filtre")
     imgui.same_line()
     imgui.set_next_item_width(16 * em)
-    _, state.filter = imgui.input_text("##filtre", state.filter)
+    _, state.filter = imgui.input_text_with_hint("##filtre", "nom ou type de membre", state.filter)
 
     cfg = state.cfg
     info = "%s    %s %s %s%s" % (state.headers_label(), cfg.compiler, cfg.arch, cfg.std,
@@ -281,23 +278,22 @@ def _toolbar(state):
     if x > imgui.get_cursor_pos_x():
         imgui.set_cursor_pos_x(x)
     imgui.text_disabled(info)
-    imgui.separator()
 
 
 def _problems(state):
     lines = ([state.error] if state.error else []) + list(state.problems)
     if not lines:
         return
-    imgui.push_style_color(imgui.Col_.text, ERROR_COLOR)
+    imgui.push_style_color(imgui.Col_.text, theme.ERROR)
     if imgui.collapsing_header("%d incident(s)" % len(lines), imgui.TreeNodeFlags_.default_open):
         for line in lines:
             imgui.text_wrapped(line)
     imgui.pop_style_color()
 
 
-def _structs_panel(state, reserve):
+def _structs_panel(state):
     visibles = state.visible_structs()
-    imgui.text("Structures")
+    theme.title("Structures")
     imgui.same_line()
     if len(visibles) == len(state.structs):
         imgui.text_disabled("(%d)" % len(state.structs))
@@ -310,12 +306,13 @@ def _structs_panel(state, reserve):
     if indices and state.selected not in indices:
         state.select_struct(indices[0])
     imgui.set_next_item_width(-1)
-    changed, state.type_filter = imgui.input_text("##filtre_types", state.type_filter)
+    changed, state.type_filter = imgui.input_text_with_hint("##filtre_types", "texte ou app::*",
+                                                            state.type_filter)
     if imgui.is_item_hovered():
         imgui.set_tooltip("Filtre d'affichage : texte, ou motif glob ('app::*').\n"
-                          "Pour ecarter des types du modele lui-meme, voir\n"
+                          "Pour écarter des types du modèle lui-même, voir\n"
                           "[introspection] include_types et exclude_types, ou -t et -x.")
-    if not imgui.begin_table("liste_structures", 3, LIST_FLAGS, (0.0, -reserve)):
+    if not imgui.begin_table("liste_structures", 3, LIST_FLAGS):
         return
     imgui.table_setup_scroll_freeze(0, 1)
     imgui.table_setup_column("Nom", Column.width_stretch, 1.0)
@@ -323,6 +320,7 @@ def _structs_panel(state, reserve):
     imgui.table_setup_column("sizeof", Column.width_fixed, 4 * em)
     imgui.table_setup_column("pad", Column.width_fixed, 3 * em)
     imgui.table_headers_row()
+    theme.push_mono()
     for index, s in visibles:
         imgui.table_next_row()
         imgui.table_next_column()
@@ -333,25 +331,26 @@ def _structs_panel(state, reserve):
             state.select_struct(index)
         if imgui.is_item_hovered():
             imgui.set_tooltip("%s\n%s%s" % (s.name, s.header,
-                                            "\n(v) : polymorphe, vptr a l'offset 0"
+                                            "\n(v) : polymorphe, vptr à l'offset 0"
                                             if s.is_polymorphic else ""))
         imgui.table_next_column()
         imgui.text("-" if s.size is None else str(s.size))
         imgui.table_next_column()
         pad = state.paddings[index]
         if pad:
-            imgui.text_colored(PADDING_COLOR, str(pad))
+            imgui.text_colored(theme.PADDING, str(pad))
         else:
             imgui.text_disabled("0")
+    imgui.pop_font()
     imgui.end_table()
 
 
-def _members_panel(state, reserve):
+def _members_panel(state):
     s = state.current
     if s is None or state.tree is None:
         imgui.text_disabled("Aucune structure.")
         return
-    imgui.text(s.name)
+    theme.title(s.name)
     imgui.same_line()
     imgui.text_disabled("sizeof %s   alignof %s   padding %s%s"
                         % (s.size, s.align, state.paddings[state.selected],
@@ -359,38 +358,43 @@ def _members_panel(state, reserve):
     picked = render.render_memory_map(state.tree, state.selected_node)
     if picked:
         state.selection = picked
-    picked, toggled = render.render_members(state.rows(), state.selection, state.source,
-                                            -reserve)
+    picked, toggled = render.render_members(state.rows(), state.selection, state.source)
     if picked:
         state.selection = picked
     if toggled:
         state.toggle(toggled)
 
 
-def _inspector_panel(state, reserve):
-    imgui.text("Inspecteur")
-    imgui.begin_child("inspecteur", (0, -reserve))
+def _inspector_panel(state):
+    theme.title("Inspecteur")
+    imgui.begin_child("faits")
     node = state.selected_node
     inspector.render(state.facts(), node.label if node is not None else "")
     imgui.end_child()
 
 
 def _status_bar(state):
-    imgui.separator()
     parts = ["%d structure(s)" % len(state.structs),
              "%d header(s)" % len(state.files)]
     if state.memory == MEMORY_DEMO:
-        parts.append("memoire : motif de demo")
+        parts.append("mémoire : motif de démo")
     elif state.memory == MEMORY_SHM and state.shm is not None:
         if state.source is None:
-            parts.append("memoire : '%s' publie %s (%d o), pas cette structure"
+            parts.append("mémoire : '%s' publie %s (%d o), pas cette structure"
                          % (state.shm_name, state.shm.type_name, state.shm.payload_size))
         else:
-            parts.append("memoire : '%s', publication %d"
+            parts.append("mémoire : '%s', publication %d"
                          % (state.shm_name, state.shm.publications))
     if state.last_generated:
-        parts.append("genere : %s" % state.last_generated)
+        parts.append("généré : %s" % state.last_generated)
     imgui.text_disabled("   |   ".join(parts))
+
+
+def _panel(name, content, state, reserve):
+    """Une colonne : un cadre arrondi jusqu'a la barre d'etat."""
+    if imgui.begin_child(name, (0, -reserve), imgui.ChildFlags_.borders):
+        content(state)
+    imgui.end_child()
 
 
 def draw(state):
@@ -410,11 +414,11 @@ def draw(state):
         imgui.table_setup_column("Inspecteur", Column.width_stretch, 0.28)
         imgui.table_next_row()
         imgui.table_next_column()
-        _structs_panel(state, reserve)
+        _panel("structures", _structs_panel, state, reserve)
         imgui.table_next_column()
-        _members_panel(state, reserve)
+        _panel("membres", _members_panel, state, reserve)
         imgui.table_next_column()
-        _inspector_panel(state, reserve)
+        _panel("inspecteur", _inspector_panel, state, reserve)
         imgui.end_table()
 
     _status_bar(state)
@@ -428,18 +432,12 @@ def _screen_scale(window):
     return glfw.get_window_content_scale(window)[0] * (points / pixels if pixels else 1.0)
 
 
-def _apply_scale(scale, previous):
-    style = imgui.get_style()
-    style.scale_all_sizes(scale / previous)
-    style.font_scale_dpi = scale
-
-
 def main(cfg=None, header=None, include_types=None, exclude_types=None):
     state = AppState(cfg=cfg, header=header, include_types=include_types,
                      exclude_types=exclude_types)
 
     if not glfw.init():
-        raise SystemExit("glfw.init a echoue")
+        raise SystemExit("glfw.init a échoué")
 
     # La taille demandee suit l'echelle de l'ecran (150 % : fenetre 1,5 fois plus grande).
     glfw.window_hint(glfw.SCALE_TO_MONITOR, glfw.TRUE)
@@ -451,12 +449,13 @@ def main(cfg=None, header=None, include_types=None, exclude_types=None):
     window = glfw.create_window(1600, 900, "Scry - introspection C++", None, None)
     if not window:
         glfw.terminate()
-        raise SystemExit("Creation de la fenetre impossible")
+        raise SystemExit("Création de la fenêtre impossible")
 
     glfw.make_context_current(window)
     glfw.swap_interval(1)
     imgui.create_context()
     impl = GlfwRenderer(window)
+    theme.setup()
     scale = 1.0
 
     try:
@@ -466,12 +465,12 @@ def main(cfg=None, header=None, include_types=None, exclude_types=None):
             # L'ecran a pu changer : la fenetre glisse d'un ecran a 100 % vers un a 150 %.
             previous, scale = scale, _screen_scale(window)
             if scale != previous:
-                _apply_scale(scale, previous)
+                theme.apply_scale(scale)
             imgui.new_frame()
 
             draw(state)
 
-            gl.glClearColor(0.10, 0.10, 0.12, 1.0)
+            gl.glClearColor(*theme.BG)
             gl.glClear(gl.GL_COLOR_BUFFER_BIT)
             imgui.render()
             impl.render(imgui.get_draw_data())

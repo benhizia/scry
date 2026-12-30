@@ -56,6 +56,8 @@ where = ["src"]
 "scry.runtime" = ["*.h"]
 # Source du visualiseur C++ natif, compile par 'scry viewer'.
 "scry.viewer" = ["*.cpp"]
+# Polices de l'IHM Python, avec leurs licences OFL.
+"scry.ui" = ["fonts/*"]
 
 [tool.ruff]
 line-length = 100
