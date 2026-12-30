@@ -506,7 +506,7 @@ son contenu l'étant par ses propres assertions si elle fait partie du modèle.
 
 Hors de portée : membres privés ou protégés, champs de bits (voir
 `tests/test_ordre_bits.py`), intérieur des structures anonymes, membres statiques ;
-d'une référence, seuls l'offset et la nature.
+d'une référence, seuls la nature et, hors MSVC, l'offset (cl ne sait pas le donner).
 
 ### Qui calcule le layout, et ce qui le fait varier
 

@@ -1030,8 +1030,16 @@ class Introspector(object):
             size = _int_or_none(getattr(t, "byte_size", None))
         fld.size = size if size else None
 
+        # --- pointeur sur membre --------------------------------------------
+        if self._is_member_pointer(t):
+            # Pas une adresse : un decalage, ou une fonction et ses corrections. Un bloc
+            # d'octets de la bonne taille, que personne ne lira comme un pointeur.
+            fld.size = self._member_pointer_size(t.base)
+            return
+
         # --- tableau --------------------------------------------------------
-        if declarations.is_array(t):
+        # is_array() repond vrai sur une reference a un tableau, qui n'est qu'une adresse.
+        if declarations.is_array(t) and not declarations.is_reference(t):
             item = declarations.array_item_type(t)
             length = _int_or_none(declarations.array_size(t))
             fld.kind = model.ARRAY
@@ -1126,6 +1134,51 @@ class Introspector(object):
             return
 
         fld.kind = model.UNKNOWN
+
+    @staticmethod
+    def _is_member_pointer(t) -> bool:
+        return isinstance(t, declarations.pointer_t) and isinstance(
+            t.base, (declarations.member_variable_type_t, declarations.member_function_type_t))
+
+    def _member_pointer_size(self, member) -> int:
+        """Taille de 'int P::*' ou 'void (P::*)()', que castxml n'ecrit pas.
+
+        Itanium (gcc, clang) : un ptrdiff_t, ou deux mots pour une methode. Microsoft : cela
+        depend de l'heritage de la classe, un entier de plus par correction possible (memes
+        regles que clang, MicrosoftCXXABI). Le sizeof des assertions d'ABI le verifie.
+        """
+        word = self._pointer_size
+        method = isinstance(member, declarations.member_function_type_t)
+        if self.cfg.compiler != "msvc":
+            return 2 * word if method else word
+        cls = declarations.remove_alias(member.base if not method else member.class_inst)
+        cls = getattr(cls, "declaration", cls)
+        if not isinstance(cls, declarations.class_t):
+            ints = 3                        # classe incomplete : tout est possible
+        elif any(b.is_virtual for c in self._with_bases(cls) for b in castxml_bases.base_layout(c)):
+            ints = 2 if method else 1
+        else:
+            ints = 1 if method and self._has_multiple_bases(cls) else 0
+        if not method:
+            return 4 + 4 * min(ints, 2)
+        size = word + 4 * ints
+        return (size + word - 1) // word * word
+
+    def _with_bases(self, cls):
+        yield cls
+        for info in getattr(cls, "bases", []) or []:
+            for c in self._with_bases(info.related_class):
+                yield c
+
+    def _has_multiple_bases(self, cls) -> bool:
+        while getattr(cls, "bases", None):
+            if len(cls.bases) > 1:
+                return True
+            base = cls.bases[0].related_class
+            if self._is_polymorphic(cls) and not self._is_polymorphic(base):
+                return True                 # le vptr ajoute decale la base
+            cls = base
+        return False
 
     def _describe_container(self, fld: model.Field, t, depth: int, seen: Tuple[str, ...]):
         """Reconnait un std::vector et decrit son element.

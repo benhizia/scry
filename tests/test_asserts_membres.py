@@ -115,3 +115,50 @@ def test_membres_couverts(modele):
     assert faits["noms"]["dims"] == [3, 4] and faits["noms"]["scalar"] == "char"
     assert faits["herite"]["dims"] == [2]       # membre d'une base publique
     assert faits["leg"]["scalar"] == "" and faits["leg"]["size"] == 4
+
+
+ADRESSES = """#pragma once
+struct P { short a; void f(); };
+struct Q { int z; };
+struct Multi : P, Q { int k; };
+struct Virt : virtual P { int k; };
+struct SousVirt : Virt {};
+struct Poly { virtual void f(); };
+struct Vptr : Q { virtual void g(); };
+struct Inconnue;
+typedef int P::*Alias;
+struct Adresses {
+    int P::*simple; int Multi::*multi; int Virt::*virt; int SousVirt::*sous; int Inconnue::*inc;
+    Alias alias; int P::*tab[3]; int P::**vers;
+    void (P::*f_simple)(); void (Multi::*f_multi)(); void (Virt::*f_virt)();
+    void (SousVirt::*f_sous)(); void (Poly::*f_poly)(); void (Vptr::*f_vptr)();
+    void (Inconnue::*f_inc)(int); void (P::*f_tab[2])();
+    int apres;
+    int& ref; const double& ref_const; int&& ref_droite; int (&ref_tab)[4]; int*& ref_ptr;
+    int fin;
+};
+"""
+
+
+@toolchain.needs_toolchain
+def test_pointeurs_sur_membre_et_references(tmp_path):
+    """Des headers justes que les assertions refusaient : un pointeur sur membre n'a pas la
+    taille d'une adresse, et cl ne donne pas l'offsetof d'une reference."""
+    header = tmp_path / "a.h"
+    header.write_text(ADRESSES, encoding="utf-8")
+    ini = tmp_path / "scry.ini"
+    ini.write_text(toolchain.ini_paths(tmp_path / "out") + toolchain.ini_castxml(),
+                   encoding="utf-8")
+    cfg = load_config(ini)
+    structs = Introspector(cfg).parse(str(header))
+    assert _erreurs((cfg, structs), tmp_path) == []
+    s = next(s for s in structs if s.name == "Adresses")
+    membres = {f.name: f for f in s.fields}
+    # Rien ne se chevauche, et rien n'est lu comme une adresse sans en etre une.
+    assert s.padding_bytes() < 40
+    assert (membres["simple"].kind, membres["vers"].kind) == (model.UNKNOWN, model.POINTER)
+    assert (membres["ref_tab"].kind, membres["ref_tab"].size) == (model.POINTER, 8)
+    # Une taille fausse reste refusee.
+    membres["f_multi"].size += 8
+    assert _erreurs((cfg, structs), tmp_path) == [
+        "Scry : sizeof(Adresses::f_multi) differe de castxml (%d)." % membres["f_multi"].size]

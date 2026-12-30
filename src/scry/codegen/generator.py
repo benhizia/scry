@@ -182,7 +182,10 @@ def _member_check(fld: model.Field) -> Dict:
     dims = []
     if fld.kind == model.ARRAY and fld.array_len and fld.size:
         dims = [fld.array_len] + [int(d) for d in _DIMS.findall(fld.elem_type or "")]
-    return dict(_nature(fld), member=fld.name, offset=fld.abs_offset, size=fld.size, dims=dims)
+    # Une reference peut-etre : cl ne sait pas en donner l'offsetof.
+    address = fld.kind in (model.POINTER, model.UNKNOWN)
+    return dict(_nature(fld), address=address, member=fld.name, offset=fld.abs_offset,
+                size=fld.size, dims=dims)
 
 
 def _identifiers(names: List[str]) -> Dict[str, str]:

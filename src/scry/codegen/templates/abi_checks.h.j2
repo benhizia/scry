@@ -68,6 +68,17 @@ struct is_address {
                                   std::is_reference<T>::value || std::is_same<T, std::nullptr_t>::value;
 };
 
+// cl rend 0 pour l'offsetof d'une reference : il lit l'adresse de l'objet vise. Sa place n'y
+// est donc verifiee que par les membres qui suivent et par sizeof de la structure.
+template <typename Member>
+struct no_offsetof {
+#if defined(_MSC_VER) && !defined(__clang__)
+    static constexpr bool value = std::is_reference<Member>::value;
+#else
+    static constexpr bool value = false;
+#endif
+};
+
 }  // namespace scry_abi_traits
 #endif
 
@@ -89,7 +100,7 @@ static_assert(alignof({{ s.alias }}) == {{ s.align }}u,
               "Scry : alignof({{ s.name }}) differe de castxml ({{ s.align }}).");
 {% endif %}
 {% for c in s.abi_checks %}
-static_assert(offsetof({{ s.alias }}, {{ c.member }}) == {{ c.offset }}u,
+static_assert({% if c.address %}scry_abi_traits::no_offsetof<decltype({{ s.alias }}::{{ c.member }})>::value || {% endif %}offsetof({{ s.alias }}, {{ c.member }}) == {{ c.offset }}u,
               "Scry : offsetof({{ s.name }}, {{ c.member }}) differe de castxml ({{ c.offset }}).");
 {% if c.size %}
 static_assert({% if c.nature == 'pointer' %}std::is_reference<decltype({{ s.alias }}::{{ c.member }})>::value || {% endif %}sizeof({{ s.alias }}::{{ c.member }}) == {{ c.size }}u,
