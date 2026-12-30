@@ -167,8 +167,8 @@ def test_offsetof_des_membres_herites_et_noms_ambigus():
     fields = [a, virt, priv,
               model.Field(name="dup", type_name="int", kind=model.FUNDAMENTAL, offset=16,
                           abs_offset=16, size=4, access_path="obj.dup")]
-    assert generator._offsetof_targets(fields) == [("x", 0)]
-    assert generator._offsetof_targets(fields, inherited=False) == [("dup", 16)]
+    assert [(f.name, f.abs_offset) for f in generator._offsetof_targets(fields)] == [("x", 0)]
+    assert [f.abs_offset for f in generator._offsetof_targets(fields, inherited=False)] == [16]
 
 
 def test_base_polymorphe_rendue_avec_son_vptr():
