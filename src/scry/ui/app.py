@@ -409,9 +409,9 @@ def draw(state):
     # Hauteur laissee sous les colonnes pour la barre d'etat.
     reserve = imgui.get_frame_height_with_spacing()
     if imgui.begin_table("layout", 3, LAYOUT_FLAGS):
-        imgui.table_setup_column("Structures", Column.width_stretch, 0.22)
-        imgui.table_setup_column("Membres", Column.width_stretch, 0.50)
-        imgui.table_setup_column("Inspecteur", Column.width_stretch, 0.28)
+        imgui.table_setup_column("Structures", Column.width_stretch, 0.20)
+        imgui.table_setup_column("Membres", Column.width_stretch, 0.54)
+        imgui.table_setup_column("Inspecteur", Column.width_stretch, 0.26)
         imgui.table_next_row()
         imgui.table_next_column()
         _panel("structures", _structs_panel, state, reserve)

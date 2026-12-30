@@ -46,7 +46,7 @@ def render_members(rows, selection, source=None, height=0.0):
         return None, None
     em = imgui.get_font_size()          # les largeurs suivent la police, donc l'ecran
     imgui.table_setup_scroll_freeze(0, 1)
-    imgui.table_setup_column("Nom", Column.width_stretch, 3.0)
+    imgui.table_setup_column("Nom", Column.width_stretch, 4.0)
     imgui.table_setup_column("Type", Column.width_stretch, 2.0)
     imgui.table_setup_column("Offset", Column.width_fixed, 4.5 * em)
     imgui.table_setup_column("Taille", Column.width_fixed, 4.5 * em)
