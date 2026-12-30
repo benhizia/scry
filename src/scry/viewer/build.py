@@ -7,10 +7,10 @@ En mode motif de demo, il lit les memes octets que l'IHM Python : les valeurs
 affichees doivent coincider.
 
 Chaine :
-  1. Dear ImGui : sources dans [viewer] imgui_dir, 1.92 minimum. pyimgui
-     n'embarque pas les sources C++. Rien n'est telecharge sans demande
-     explicite : on les depose a la main (voir third_party/README.md), ou on
-     passe --fetch-imgui, ou [viewer] auto_download = true, pour un
+  1. Dear ImGui : sources dans [viewer] imgui_dir, 1.92 minimum.
+     imgui-bundle, qui sert a l'IHM Python, n'embarque pas les sources C++.
+     Rien n'est telecharge sans demande explicite : on les depose a la main (voir
+     third_party/README.md), ou on passe --fetch-imgui, ou [viewer] auto_download = true, pour un
      git clone au tag [viewer] imgui_tag.
   2. scry gen : les deux headers generes.
   3. cl : objets ImGui compiles une fois par jeu d'options, puis le

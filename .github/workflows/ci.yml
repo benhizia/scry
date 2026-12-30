@@ -49,16 +49,20 @@ jobs:
       - name: pytest
         run: python -m pytest -ra
 
-  # Python 3.13 : pyimgui 2.0 n'y compile pas, l'extra [ui] s'installe sans lui
-  # (marqueur de pyproject.toml). Tout le reste doit passer ; les tests de l'IHM
-  # Python sautent.
-  tests-py313:
+  # Les bornes de Python, sous Linux. 3.9 : l'extra [ui] s'installe vide (marqueurs de
+  # pyproject.toml), les tests de l'IHM Python sautent et tout le reste doit passer.
+  # 3.13 : tout passe, IHM comprise.
+  tests-python:
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
           cache: pip
       - name: Dépendances
         run: |

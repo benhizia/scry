@@ -206,3 +206,11 @@ def test_json_remplace_un_export_precedent(tmp_path, monkeypatch, ancien):
         (tmp_path / "m.json").write_text(ancien, encoding="utf-8")
     cli.main(["-c", _ini(tmp_path), "json", "m.json"])
     assert json.loads((tmp_path / "m.json").read_text(encoding="utf-8"))["structs"] == []
+
+
+def test_ui_sous_un_python_trop_ancien(monkeypatch, capsys):
+    """imgui-bundle demande 3.11 : un message, pas une ImportError."""
+    monkeypatch.setattr(cli.sys, "version_info", (3, 9, 13))
+    assert cli.main(["ui"]) == 1
+    err = capsys.readouterr().err
+    assert "Python 3.11" in err and "3.9" in err

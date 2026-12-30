@@ -5,7 +5,7 @@ Seul ce fichier est versionné ; le reste du dossier est ignoré par git.
 
 ## Dear ImGui
 
-pyimgui, utilisé par l'IHM Python, n'embarque pas les sources C++ d'ImGui. Le
+imgui-bundle, utilisé par l'IHM Python, n'embarque pas les sources C++ d'ImGui. Le
 visualiseur natif en a besoin, et **Scry ne les télécharge pas sans qu'on le
 lui demande**.
 

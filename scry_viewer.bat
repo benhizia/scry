@@ -14,7 +14,7 @@ rem
 rem  PREMIER LANCEMENT
 rem    - prepare le venv comme scry_console.bat ;
 rem    - il faut les sources de Dear ImGui (1.92 minimum) dans
-rem      third_party\imgui : pyimgui n'embarque pas les sources C++. Rien
+rem      third_party\imgui : imgui-bundle n'embarque pas les sources C++. Rien
 rem      n'est telecharge sans demande. Soit on les depose a la main, voir
 rem      third_party\README.md ; soit on lance une fois
 rem      scry_viewer.bat --fetch-imgui, qui fait un git clone au tag

@@ -1,20 +1,23 @@
 """IHM Python executee sans fenetre : contexte ImGui, frames, trois sources.
 
 Aucun OpenGL : new_frame, draw, render, sans rendu des draw lists. Saute si
-pyimgui ou castxml manque.
+imgui-bundle (Python 3.11 au moins) ou castxml manque.
 """
 
 import struct
+import time
 import uuid
 from multiprocessing import shared_memory
 
 import pytest
 
-imgui = pytest.importorskip("imgui")
+pytest.importorskip("imgui_bundle")
 pytest.importorskip("glfw")
 import toolchain  # noqa: E402
 
 pytestmark = toolchain.needs_castxml
+
+from imgui_bundle import imgui  # noqa: E402
 
 from scry.config import load_config  # noqa: E402
 from scry.runtime import shm  # noqa: E402
@@ -35,7 +38,9 @@ def ui(tmp_path):
     ctx = imgui.create_context()
     io = imgui.get_io()
     io.display_size = (1600, 900)
-    io.fonts.get_tex_data_as_rgba32()
+    io.set_ini_filename("")
+    # Le moteur de rendu s'occupe des textures : ici, personne ne les envoie.
+    io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
     state = app.AppState(cfg=load_config(ini))
     yield app, state, segment
     state.disconnect_shm()
@@ -117,3 +122,47 @@ def test_filtre_des_types(ui):
     state.reload()
     assert [s.name for s in state.structs] == ["demo::Autre"]
     _frames(app, state)
+
+
+def test_seules_les_lignes_visibles_sont_dessinees(ui, tmp_path, monkeypatch):
+    """3 000 membres : le ListClipper ne decode et ne dessine que l'ecran."""
+    app, state, _ = ui
+    gros = tmp_path / "gros.h"
+    gros.write_text("struct Gros {\n%s};\n" % "".join("float f%d;\n" % i for i in range(3000)),
+                    encoding="utf-8")
+    state.header = [str(gros)]
+    state.reload()
+    state.set_memory(app.MEMORY_DEMO)
+    assert len(state.rows()) == 3001
+    _frames(app, state)
+    dessinees = []
+    ligne = app.render._row
+    monkeypatch.setattr(app.render, "_row",
+                        lambda node, *a: dessinees.append(node.label) or ligne(node, *a))
+    start = time.perf_counter()
+    _frames(app, state, 1)
+    assert 5 < len(dessinees) < 100
+    assert time.perf_counter() - start < 1.0
+
+
+def test_ouvrir_un_tableau_de_structures(ui, tmp_path):
+    app, state, _ = ui
+    header = tmp_path / "t.h"
+    header.write_text("struct P { double a; int b; };\nstruct S { P p[3]; float f[4]; };\n",
+                      encoding="utf-8")
+    state.header = [str(header)]
+    state.reload()
+    state.select_struct([s.name for s in state.structs].index("S"))
+    state.set_memory(app.MEMORY_DEMO)
+    assert [n.label for n, _, _ in state.rows()] == ["S", "p[3]", "f[4]"]
+    p = state.tree.children[0]
+    state.toggle(p.id)
+    state.toggle(p.children[2].id)
+    assert [(n.label, n.offset) for n, _, _ in state.rows()] == [
+        ("S", 0), ("p[3]", 0), ("[0]", 0), ("[1]", 16), ("[2]", 32),
+        ("a", 32), ("b", 40), ("[padding 4 o]", 44), ("f[4]", 48)]
+    state.selection = p.children[2].children[1].id
+    assert dict(state.facts())["offsetof"] == "offsetof(S, p[2].b)"
+    _frames(app, state)
+    state.toggle(p.id)
+    assert len(state.rows()) == 3

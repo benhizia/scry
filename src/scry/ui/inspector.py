@@ -185,33 +185,31 @@ def _field_facts(node: TreeNode, s: model.Struct, source: Optional[MemorySource]
 # ---------------------------------------------------------------------------
 # Rendu
 # ---------------------------------------------------------------------------
-def render(node: Optional[TreeNode], struct: Optional[model.Struct],
-           source: Optional[MemorySource] = None, namespace: str = "scry"):
-    import imgui
+def render(items: Facts, title: str = ""):
+    from imgui_bundle import imgui
 
-    if node is None or struct is None:
+    if not items:
         imgui.text_disabled("Selectionner une structure ou un membre.")
         return
 
-    imgui.text(node.label)
+    imgui.text(title)
     imgui.separator()
 
-    flags = (getattr(imgui, "TABLE_ROW_BACKGROUND", 0)
-             | getattr(imgui, "TABLE_BORDERS_INNER_VERTICAL", 0)
-             | getattr(imgui, "TABLE_SIZING_STRETCH_PROP", 0))
+    flags = (imgui.TableFlags_.row_bg | imgui.TableFlags_.borders_inner_v
+             | imgui.TableFlags_.sizing_stretch_prop)
     if not imgui.begin_table("inspecteur", 2, flags):
         return
-    imgui.table_setup_column("Propriete", getattr(imgui, "TABLE_COLUMN_WIDTH_FIXED", 0), 110)
-    imgui.table_setup_column("Valeur", getattr(imgui, "TABLE_COLUMN_WIDTH_STRETCH", 0), 1.0)
-    for label, value in facts(node, struct, source, namespace):
+    imgui.table_setup_column("Propriete", imgui.TableColumnFlags_.width_fixed,
+                             7.5 * imgui.get_font_size())
+    imgui.table_setup_column("Valeur", imgui.TableColumnFlags_.width_stretch, 1.0)
+    for label, value in items:
         imgui.table_next_row()
         imgui.table_next_column()
         imgui.text_disabled(label)
         imgui.table_next_column()
         if label in COPYABLE:
             clicked, _ = imgui.selectable("%s##%s" % (value, label), False)
-            if imgui.is_item_hovered():
-                imgui.set_tooltip("Clic : copier")
+            imgui.set_item_tooltip("Clic : copier")
             if clicked:
                 imgui.set_clipboard_text(value)
         else:

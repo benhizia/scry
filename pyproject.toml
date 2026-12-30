@@ -21,15 +21,13 @@ dependencies = [
 # Interface graphique. La chaine d'introspection et la generation fonctionnent
 # sans, ce qui permet d'utiliser Scry en CI ou sur une machine sans OpenGL.
 ui = [
-    # pyimgui 2.0 ne compile pas sous Python 3.13 (pas de roue, sources
-    # incompatibles) : sous 3.13, [ui] s'installe sans lui, et 'scry ui' n'est
-    # pas disponible. Le reste de Scry, visualiseur C++ compris, fonctionne.
-    "imgui[glfw]>=2.0; python_version < '3.13'",
-    "PyOpenGL>=3.1",
-    "glfw>=2.5",
-    # PyOpenGL passe par numpy pour transferer les tableaux de sommets. Sans
-    # lui il retombe sur ctypes en avertissant a chaque lancement.
-    "numpy>=1.21",
+    # imgui-bundle demande Python 3.11. Avant, [ui] s'installe sans rien, et
+    # 'scry ui' le dit ; le reste de Scry, visualiseur C++ compris, garde 3.9.
+    "imgui-bundle>=1.93; python_version >= '3.11'",
+    # Son backend GLFW en Python (imgui_bundle.python_backends) les utilise.
+    "PyOpenGL>=3.1; python_version >= '3.11'",
+    "glfw>=2.5; python_version >= '3.11'",
+    "numpy>=1.21; python_version >= '3.11'",
 ]
 dev = [
     "pytest>=7.0",

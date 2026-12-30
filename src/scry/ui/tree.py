@@ -40,6 +40,7 @@ class TreeNode(object):
         self.moved = moved
         self._children = None         # type: Optional[List[TreeNode]]
         self._ids = set()
+        self.segments = None          # voir top_level_segments
 
     @property
     def children(self) -> "List[TreeNode]":
@@ -259,7 +260,43 @@ def is_kept(node: TreeNode, keep: Optional[Set[int]]) -> bool:
     return keep is None or node.is_root or id(node.model_field) in keep
 
 
+# Un filtre ouvre tout seul les tableaux jusqu'a cette longueur.
+MAX_AUTO_OPEN = 32
+
+
+def _is_open(node: TreeNode, depth: int, toggled, filtering: bool) -> bool:
+    is_array = node.kind == model.ARRAY
+    if filtering and (not is_array or node.field.array_len <= MAX_AUTO_OPEN):
+        return True             # un filtre deplie les branches qui correspondent
+    return (depth < 2 and not is_array) != (node.id in toggled)
+
+
+def visible_rows(root: TreeNode, toggled=frozenset(), keep: Optional[Set[int]] = None
+                 ) -> List[Tuple[TreeNode, int, bool]]:
+    """L'arbre a plat : (noeud, profondeur, ouvert) pour chaque ligne du tableau.
+
+    Le rendu sait ainsi combien il y a de lignes, et ne dessine que celles a l'ecran.
+    toggled : ids des noeuds que l'utilisateur a ouverts ou fermes, contre le defaut.
+    """
+    rows = []
+
+    def visit(node, depth):
+        if not is_kept(node, keep):
+            return
+        opened = node.has_children and _is_open(node, depth, toggled, keep is not None)
+        rows.append((node, depth, opened))
+        if opened:
+            for child in node.children:
+                visit(child, depth + 1)
+
+    visit(root, 0)
+    return rows
+
+
 def top_level_segments(root: TreeNode) -> List[Tuple[int, int, TreeNode]]:
-    """Segments (debut, fin, noeud) du premier niveau, pour la carte memoire."""
-    return [(c.offset, c.offset + c.size, c) for c in root.children
-            if c.offset is not None and c.size]
+    """Segments (debut, fin, noeud) du premier niveau, pour la carte memoire. Gardes sur la
+    racine : la carte les redemande a chaque image."""
+    if root.segments is None:
+        root.segments = [(c.offset, c.offset + c.size, c) for c in root.children
+                         if c.offset is not None and c.size]
+    return root.segments

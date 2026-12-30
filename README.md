@@ -53,13 +53,15 @@ toute la fenêtre, en trois colonnes à séparateurs déplaçables :
 - **Structures** : sizeof et padding de chacune.
 - **Membres** : une carte mémoire de sizeof octets, où le padding est hachuré
   en orange, puis un tree-table. L'arbre est dans la première colonne, et les
-  trous de padding sont des lignes à leur offset.
+  trous de padding sont des lignes à leur offset. Un tableau s'ouvre sur ses
+  éléments, chacun à son offset.
 - **Inspecteur** : chemin d'accès, offsets absolu et relatif, bits, pas,
   valeurs d'enum, `offsetof` et lecture C++ copiables, octets bruts.
 
 `scry viewer --run` montre ce que le compilateur en fait : les mêmes lignes,
 dessinées par les fonctions générées. En mode « motif de démo », les deux IHM
-lisent exactement les mêmes octets et doivent afficher les mêmes valeurs.
+lisent exactement les mêmes octets et doivent afficher les mêmes valeurs. Seule
+l'IHM Python montre celles des tableaux de scalaires (`float[4]`).
 
 L'équivalent manuel :
 
@@ -83,14 +85,15 @@ Scry démarre sur ses valeurs par défaut et cherche castxml dans le `PATH`.
 copié, le venv pointe sur `src/scry/`. Toute modification est prise en compte
 immédiatement, sans réinstaller.
 
-L'extra `[ui]` ajoute ImGui, GLFW et PyOpenGL. La chaîne d'introspection et la
+L'extra `[ui]` ajoute imgui-bundle, GLFW, PyOpenGL et numpy. La chaîne d'introspection et la
 génération fonctionnent sans, ce qui permet d'utiliser Scry en CI ou sur une
 machine sans OpenGL.
 
-Python : 3.9 à 3.13. L'IHM Python (`scry ui`) demande Python 3.12 au plus :
-pyimgui 2.0 ne compile pas sous 3.13, et l'extra `[ui]` s'y installe sans lui.
-Tout le reste, dont le visualiseur C++ natif (`scry viewer`), fonctionne sous
-3.13 ; la CI le vérifie.
+Python : 3.9 ou plus. L'IHM Python (`scry ui`) demande Python 3.11 au moins,
+comme imgui-bundle, qui fournit des roues pour Windows, Linux et macOS : rien à
+compiler. Avant 3.11, l'extra `[ui]` s'installe vide et `scry ui` le dit ; tout
+le reste, dont le visualiseur C++ natif (`scry viewer`), fonctionne. La CI teste
+3.9, 3.11 et 3.13.
 
 ---
 
