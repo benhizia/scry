@@ -257,6 +257,7 @@ src/
     model.py                modèle intermédiaire : Struct, Field. Zéro dépendance.
     parsing/
       introspect.py         pygccxml -> modèle. Seul module qui importe pygccxml.
+      msvc_cxx20.h          ce que la STL demande à cl en C++20, pour castxml
       msvc_env.py           détection de Visual Studio, chargement de vcvars
       castxml_bases.py      offsets des classes de base, que pygccxml ne lit pas
       comments.py           commentaires de documentation relus dans le source
@@ -505,6 +506,15 @@ produit des erreurs de parsing dans `<type_traits>` ou `<xstring>`, avec des
 messages qui ne ressemblent pas à un problème de configuration. Deux sorties :
 mettre castxml à jour, ou épingler un toolset MSVC plus ancien via
 `[castxml] toolset`.
+
+`toolset` est cherché dans tous les Visual Studio installés : avec VS 2026 et
+VS 2022 côte à côte, `14.44` désigne celui de VS 2022. Sans lui, c'est le plus récent
+qui sert, même si le projet se compile avec l'autre.
+
+**En C++20, mettre castxml à jour ne suffit pas.** castxml se présente à la STL comme
+le vrai cl, et elle utilise alors des intrinsèques que clang n'a pas : tout header qui
+inclut `<string>` échouait. Scry les remplace (`parsing/msvc_cxx20.h`). Reste un cas :
+un header qui appelle `std::format` dans son propre code n'est pas lisible.
 
 ---
 

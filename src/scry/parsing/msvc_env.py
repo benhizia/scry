@@ -29,6 +29,10 @@ VSWHERE = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) \
     / "Microsoft Visual Studio" / "Installer" / "vswhere.exe"
 
 
+# Ce que la STL de MSVC demande a cl en C++20, et que clang n'a pas.
+CXX20_PRELUDE = Path(__file__).with_name("msvc_cxx20.h")
+
+
 class MsvcNotFound(RuntimeError):
     pass
 
@@ -36,14 +40,16 @@ class MsvcNotFound(RuntimeError):
 # ---------------------------------------------------------------------------
 # Localisation
 # ---------------------------------------------------------------------------
-def find_vs_root() -> Path:
+def find_vs_root(pinned: str = "") -> Path:
+    """L'installation de Visual Studio la plus recente ou, si un toolset est epingle, la
+    plus recente qui le possede : VS 2026 n'a pas le 14.44 de VS 2022, installe a cote."""
     if not VSWHERE.is_file():
         raise MsvcNotFound("vswhere.exe introuvable : %s" % VSWHERE)
 
     out = subprocess.check_output(
         [
             str(VSWHERE),
-            "-latest",
+            "-sort",
             "-products", "*",
             "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
             "-property", "installationPath",
@@ -57,7 +63,12 @@ def find_vs_root() -> Path:
             "Aucune installation VS avec les outils C++ x64. "
             "Installe la charge de travail 'Desktop development with C++'."
         )
-    return Path(out.splitlines()[0])
+    roots = [Path(line.strip()) for line in out.splitlines() if line.strip()]
+    if pinned:
+        for root in roots:
+            if any((root / "VC" / "Tools" / "MSVC").glob(pinned + "*")):
+                return root
+    return roots[0]
 
 
 def _version_key(name: str):
@@ -102,7 +113,7 @@ def find_cl(vs_root: Path, toolset: str, host: str = "Hostx64", arch: str = "x64
 def prepare_cl(cfg: Config) -> Path:
     """cl.exe du toolset configure, avec l'environnement vcvars charge dans
     os.environ : les processus lances ensuite trouvent INCLUDE, LIB et PATH."""
-    vs_root = find_vs_root()
+    vs_root = find_vs_root(cfg.toolset)
     toolset = find_toolset(vs_root, cfg.toolset)
     cl = find_cl(vs_root, toolset, cfg.host, cfg.arch)
     apply_vcvars(vs_root, cfg.arch, cfg.toolset, cfg.host)
@@ -152,6 +163,9 @@ def find_castxml(cfg: Config) -> Path:
 # ---------------------------------------------------------------------------
 # Environnements vcvars deja charges dans ce processus, par (script, toolset).
 _VCVARS_APPLIED = {}
+# Et par le processus parent, qui l'annonce dans l'environnement qu'il transmet : scry audit
+# lance un processus par header, et vcvars prend plus d'une seconde.
+_VCVARS_MARK = "VCVARS_CHARGE_PAR_SCRY"    # pas SCRY_* : reserve a la configuration
 
 
 def vcvars_script(arch: str = "x64", host: str = "Hostx64") -> str:
@@ -190,6 +204,8 @@ def apply_vcvars(vs_root: Path, arch: str = "x64", toolset: str = "",
     key = (str(vcvars), toolset)
     if key in _VCVARS_APPLIED:
         return _VCVARS_APPLIED[key]
+    if os.environ.get(_VCVARS_MARK) == "|".join(key) and ";" in os.environ.get("INCLUDE", ""):
+        return {}
 
     cmd = '"%s"%s >nul 2>&1 && set' % (
         vcvars,
@@ -211,6 +227,7 @@ def apply_vcvars(vs_root: Path, arch: str = "x64", toolset: str = "",
             "vcvars n'a pas positionne INCLUDE. Lance '%s' a la main pour voir l'erreur."
             % vcvars
         )
+    os.environ[_VCVARS_MARK] = "|".join(key)
     _VCVARS_APPLIED[key] = changed
     return changed
 
@@ -257,7 +274,7 @@ def build_castxml_config(cfg: Optional[Config] = None, **overrides):
 
     cfg = cfg or load_config()
 
-    vs_root = find_vs_root()
+    vs_root = find_vs_root(cfg.toolset)
     toolset = find_toolset(vs_root, cfg.toolset)
     cl = find_cl(vs_root, toolset, cfg.host, cfg.arch)
     castxml = find_castxml(cfg)
@@ -272,6 +289,8 @@ def build_castxml_config(cfg: Optional[Config] = None, **overrides):
         cflags="-std=%s" % cfg.std,
     )
     config.update(overrides)
+    if _cl_std_flag(cfg.std) in ("/std:c++20", "/std:c++latest"):
+        config["cflags"] += ' -include "%s"' % CXX20_PRELUDE.as_posix()
     return parser.xml_generator_configuration_t(**config)
 
 
@@ -290,7 +309,7 @@ def main(cfg=None) -> int:
         print()
 
     try:
-        vs_root = find_vs_root()
+        vs_root = find_vs_root(cfg.toolset)
         toolset = find_toolset(vs_root, cfg.toolset)
         cl = find_cl(vs_root, toolset, cfg.host, cfg.arch)
     except MsvcNotFound as exc:

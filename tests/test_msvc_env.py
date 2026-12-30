@@ -12,8 +12,11 @@ import subprocess
 
 import pytest
 
+import toolchain
+from scry import verify
 from scry.config import load_config
 from scry.parsing import msvc_env
+from scry.parsing.introspect import Introspector
 
 
 @pytest.fixture
@@ -117,6 +120,7 @@ def vcvars(monkeypatch):
     monkeypatch.setattr(msvc_env, "_VCVARS_APPLIED", {})
     monkeypatch.delenv("INCLUDE", raising=False)
     monkeypatch.delenv("LIB", raising=False)
+    monkeypatch.setenv(msvc_env._VCVARS_MARK, "")
     return calls
 
 
@@ -157,7 +161,7 @@ def test_prepare_cl_et_configuration_castxml(vs, vcvars, tmp_path, monkeypatch):
     ini.write_text("[paths]\ncastxml = %s\n[castxml]\ntoolset = 14.38\ncl_flags = /MDd\n"
                    % castxml.as_posix(), encoding="utf-8")
     cfg = load_config(ini)
-    monkeypatch.setattr(msvc_env, "find_vs_root", lambda: vs)
+    monkeypatch.setattr(msvc_env, "find_vs_root", lambda pinned: vs)
 
     cl = msvc_env.prepare_cl(cfg)
     assert cl.parts[-5] == "14.38.33130"
@@ -207,3 +211,48 @@ def test_arm64_ne_charge_plus_vcvars32(vs, monkeypatch):
     monkeypatch.setattr(msvc_env, "_VCVARS_APPLIED", {})
     with pytest.raises(msvc_env.MsvcNotFound, match="vcvarsamd64_arm64.bat"):
         msvc_env.apply_vcvars(vs, "arm64")
+
+
+# -- decembre 2026 : deux Visual Studio cote a cote, C++20, scry audit ----------
+def test_toolset_epingle_dans_un_autre_visual_studio(tmp_path, monkeypatch):
+    """VS 2026 est le plus recent, mais le projet se compile avec le 14.44 de VS 2022."""
+    exe = tmp_path / "vswhere.exe"
+    exe.write_text("")
+    for vs_name, version in (("18", "14.51.36231"), ("2022", "14.44.35207")):
+        (tmp_path / vs_name / "VC" / "Tools" / "MSVC" / version).mkdir(parents=True)
+    monkeypatch.setattr(msvc_env, "VSWHERE", exe)
+    monkeypatch.setattr(subprocess, "check_output",
+                        lambda *a, **k: "%s\r\n%s\r\n" % (tmp_path / "18", tmp_path / "2022"))
+    assert msvc_env.find_vs_root().name == "18"
+    assert msvc_env.find_vs_root("14.44").name == "2022"
+    assert msvc_env.find_vs_root("14.99").name == "18"      # absent partout : find_toolset le dit
+
+
+def test_vcvars_herite_du_processus_parent(vs, vcvars, monkeypatch):
+    msvc_env.apply_vcvars(vs)
+    monkeypatch.setattr(msvc_env, "_VCVARS_APPLIED", {})    # comme dans un processus fils
+    assert msvc_env.apply_vcvars(vs) == {}
+    assert len(vcvars) == 1
+    msvc_env.apply_vcvars(vs, "x64", "14.38")               # un autre toolset : a charger
+    assert len(vcvars) == 2
+
+
+@toolchain.needs_toolchain
+@pytest.mark.skipif(not toolchain.IS_MSVC, reason="la STL de MSVC, avec cl")
+def test_la_stl_de_msvc_se_lit_en_cxx20(tmp_path):
+    """castxml s'y presente comme cl, et des intrinseques que seul cl possede manquaient :
+    aucun header qui inclut <string> n'etait lisible en C++20."""
+    header = tmp_path / "vingt.h"
+    header.write_text("#pragma once\n#include <atomic>\n#include <functional>\n"
+                      "#include <optional>\n#include <span>\n#include <string>\n#include <thread>\n"
+                      "struct V { std::string nom; std::span<int> vue; std::atomic<double> x; };\n",
+                      encoding="utf-8")
+    ini = tmp_path / "scry.ini"
+    ini.write_text(toolchain.ini_paths(output=(tmp_path / "out").as_posix())
+                   + toolchain.ini_castxml(extra=["std = c++20"])
+                   + toolchain.ini_verify("release"), encoding="utf-8")
+    cfg = load_config(ini)
+    structs = Introspector(cfg).parse(str(header))
+    assert [(s.name, len(s.fields)) for s in structs] == [("V", 3)]
+    _, results = verify.run(structs, cfg, verify.load_profiles(cfg))
+    assert results[0].ok, results[0].errors

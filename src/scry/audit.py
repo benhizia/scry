@@ -29,6 +29,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 from scry import verify
 from scry.config import Config, load_config, split_flags
+from scry.parsing import msvc_env
 
 CONFIRME, REFUSE, NON_COMPILABLE = "confirme", "refuse", "non compilable"
 SANS_STRUCTURE, PAS_LU = "sans structure", "pas lu"
@@ -146,6 +147,9 @@ def _why(output: str) -> str:
     if missing:
         return "include introuvable : %s" % missing.group(1)
     error = _CASTXML_ERROR.search(output)
+    if error and "/VC/Tools/MSVC/" in error.group(1).replace("\\", "/"):
+        return "castxml ne sait pas lire la STL de Visual Studio, le header n'y est pour rien : " \
+               "%s:%s : %s" % (Path(error.group(1)).name, error.group(2), error.group(3).strip())
     if error:
         return "%s:%s : %s" % (Path(error.group(1)).name, error.group(2), error.group(3).strip())
     lines = [ligne.strip() for ligne in output.splitlines() if ligne.strip()]
@@ -180,6 +184,8 @@ def check_header(header: Path, cfg: Config, known: Sequence[Path],
 def run(headers: Sequence[Path], cfg: Config, includes: Sequence[str] = (), std: str = "",
         jobs: int = 0, progress=None) -> List[Result]:
     jobs = jobs or min(8, os.cpu_count() or 1)
+    if verify.is_msvc(cfg):
+        msvc_env.prepare_cl(cfg)        # vcvars une seule fois : les processus en heritent
 
     def one(header):
         result = check_header(header, cfg, headers, includes, std)

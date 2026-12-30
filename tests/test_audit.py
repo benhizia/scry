@@ -98,3 +98,11 @@ def test_ligne_de_commande(tmp_path, capsys):
     assert "1  confirme" in capsys.readouterr().out
     assert cli.main(["-c", str(ini), "audit", bon, vingt]) == 1
     assert cli.main(["-c", str(ini), "audit", str(tmp_path / "absent")]) == 1
+
+
+def test_une_erreur_de_la_stl_n_accuse_pas_le_header():
+    sortie = ("C:/VS/VC/Tools/MSVC/14.51.36231/include\\type_traits:2025:103: error: "
+              "'_Ty1' does not refer to a value\n")
+    assert "STL de Visual Studio" in audit._why(sortie)
+    assert audit._why("C:/projet/a.h:3:1: error: unknown type name 'X'\n") \
+        == "a.h:3 : unknown type name 'X'"
