@@ -88,3 +88,9 @@ def test_doc_affichee_par_l_inspecteur():
     assert dict(inspector.facts(root, s))["Doc"] == "Structure documentee"
     first = root.children[0] if not root.children[0].is_padding else root.children[1]
     assert dict(inspector.facts(first, s))["Doc"] == "Premier membre"
+
+
+def test_banniere_de_section_absente_de_l_inspecteur():
+    s = _struct()
+    s.doc = "-------- 4. Imbrication profonde --------"
+    assert "Doc" not in dict(inspector.facts(tree.build_tree(s), s))

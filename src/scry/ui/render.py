@@ -12,6 +12,7 @@ ou ils sont, pas seulement combien il y en a.
 import imgui
 
 from scry import model
+from scry.parsing.comments import without_banners
 from scry.runtime.memory import decode
 from scry.ui import tree as tree_mod
 
@@ -112,8 +113,9 @@ def _row(node, selection, source, visible, picked, depth):
         picked.append(node.id)
     if imgui.is_item_hovered() and node.field is not None and node.field.access_path:
         tip = node.field.access_path
-        if node.field.doc:
-            tip += "\n\n" + node.field.doc
+        doc = without_banners(node.field.doc)
+        if doc:
+            tip += "\n\n" + doc
         imgui.set_tooltip(tip)
 
     imgui.table_next_column()

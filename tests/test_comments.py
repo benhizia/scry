@@ -116,3 +116,21 @@ def test_header_avec_bom(tmp_path):
         location = Loc()
 
     assert comments.SourceComments().for_decl(Decl()) == "Vitesse sol"
+
+
+def test_banniere_de_section_ecartee_a_l_affichage():
+    """Data/test_structs_complexe.h : '4. Imbrication profonde' passait pour la doc de
+    FlightPlan."""
+    regle = "// " + "-" * 75
+    lines = [regle, "// 4. Titre", regle, "struct S {"]
+    doc = comments.comment_at(lines, 4)
+    assert "4. Titre" in doc                            # le modele garde tout
+    assert comments.without_banners(doc) == ""
+    sans = comments.without_banners
+    assert sans("---- Capteurs ----") == ""
+    assert sans("===== Section ===== Etat du capteur.") == "Etat du capteur."
+    assert sans("---------- Etat du capteur.") == "Etat du capteur."
+    assert sans("Doc. ------ Section ------ Suite.") == "Doc. Suite."
+    # Une vraie doc ne change pas.
+    for doc in ("[m] altitude -- au-dessus du sol", "a --- b", "de 0 a 3 (--x)", "x ** 2", ""):
+        assert sans(doc) == doc
