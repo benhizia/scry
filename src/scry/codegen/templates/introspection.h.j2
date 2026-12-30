@@ -166,69 +166,30 @@ inline bool row(const char* label, const char* type, std::size_t abs_offset,
 
 }  // namespace detail
 
-{% macro emit_item(f, base, level, extra) %}
-{%- set sub = 'b%d' % level %}
-{%- set iv = 'i%d' % level %}
-{%- set absx = '%d%s' % (f.abs_offset, extra) %}
-{%- set docarg = (', false, "' ~ (f.doc | cstr) ~ '"') if f.get('doc') else '' %}
-{% if f.kind == 'padding' %}
-detail::row("{{ f.label }}##pad{{ f.abs_offset }}", "", {{ absx }}, {{ f.size }}, detail::RowKind::Padding, detail::kColorPadding);
-{% elif f.is_static %}
-detail::row("{{ f.label | cstr }}", "{{ f.type | cstr }}", 0, 0, detail::RowKind::Leaf, detail::kColorDefault{{ docarg }});
-ImGui::TextDisabled("statique, hors instance");
-{% elif f.truncated in ('cycle', 'depth', 'opaque', 'virtual', 'offset') %}
-detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Leaf, {{ f.color }}{{ docarg }});
-ImGui::TextDisabled("[{{ f.truncated }}]");
-{% elif f.is_char_array %}
-detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Leaf, {{ f.color }}{{ docarg }});
-ImGui::Text("\"%.{{ f.array_len or 0 }}s\"", read_cstr({{ base }}, {{ f.offset }}));
-{% elif f.kind == 'array' and f.children %}
-{%- set elem = f.children[0] %}
-{%- set stride = (f.size // f.array_len) if (f.size and f.array_len) else 0 %}
-if (detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Aggregate, {{ f.color }}{{ docarg }})) {
-    for (int {{ iv }} = 0; {{ iv }} < {{ f.array_len or 0 }}; ++{{ iv }}) {
-        ImGui::PushID({{ iv }});
-        const std::uint8_t* {{ sub }} = {{ base }} + {{ f.offset }} + {{ iv }} * {{ stride }};
-        char label_{{ iv }}[24];
-        std::snprintf(label_{{ iv }}, sizeof(label_{{ iv }}), "[%d]", {{ iv }});
-{% if elem.rows %}
-        if (detail::row(label_{{ iv }}, "{{ elem.type | cstr }}", {{ absx }} + {{ iv }} * {{ stride }}, {{ stride }}, detail::RowKind::Aggregate, {{ elem.color }})) {
-{% for child in elem.rows %}
-{{ emit_item(child, sub, level + 1, extra ~ ' + ' ~ iv ~ ' * ' ~ stride) | indent(12, true) }}
-{% endfor %}
-            ImGui::TreePop();
-        }
-{% else %}
-        detail::row(label_{{ iv }}, "{{ (f.elem_type or elem.type) | cstr }}", {{ absx }} + {{ iv }} * {{ stride }}, {{ stride }}, detail::RowKind::Leaf, {{ elem.color }});
-{% if elem.printf_fmt %}
-        ImGui::Text("{{ elem.printf_fmt }}", {{ elem.printf_expr | replace('{expr}', 'read_at<' ~ elem.read_type ~ '>(' ~ sub ~ ', 0)') }});
-{% else %}
-        (void){{ sub }};
-{% endif %}
-{% endif %}
-        ImGui::PopID();
-    }
-    ImGui::TreePop();
+{#- Valeur d'un champ, ecrite par 'out' : ImGui::Text pour une ligne, ou le appendf d'un
+    ImGuiTextBuffer pour la composer dans le resume d'un tableau. -#}
+{% macro emit_value(f, base, level, out) %}
+{% if f.is_char_array %}
+{{ out }}("\"%.{{ f.array_len or 0 }}s\"", read_cstr({{ base }}, {{ f.offset }}));
+{% elif f.element %}
+{%- set sub = 'e%d' % level %}
+{%- set iv = 'k%d' % level %}
+{{ out }}("[");
+for (int {{ iv }} = 0; {{ iv }} < {{ [f.array_len, max_shown] | min }}; ++{{ iv }}) {
+    const std::uint8_t* {{ sub }} = {{ base }} + {{ f.offset }} + {{ iv }} * {{ f.stride }};
+    if ({{ iv }} != 0)
+        {{ out }}(", ");
+    {{ emit_value(f.element, sub, level + 1, out) | trim | indent(4) }}
 }
-{% elif f.rows %}
-if (detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Aggregate, {{ f.color }}{{ docarg }})) {
-    const std::uint8_t* {{ sub }} = {{ base }} + {{ f.offset }};
-    (void){{ sub }};  // inutilise si seul du padding est visible
-{% for child in f.rows %}
-{{ emit_item(child, sub, level + 1, extra) | indent(4, true) }}
-{% endfor %}
-    ImGui::TreePop();
-}
-{% else %}
-detail::row("{{ f.label | cstr }}##{{ f.abs_offset }}", "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Leaf, {{ f.color }}{{ docarg }});
-{% if f.bit_width and f.bit_bool %}
-ImGui::Text("%s", read_bits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}) ? "true" : "false");
+{{ out }}("{{ ', ...]' if f.array_len > max_shown else ']' }}");
+{% elif f.bit_width and f.bit_bool %}
+{{ out }}("%s", read_bits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}) ? "true" : "false");
 {% elif f.bit_width and f.kind != 'enum' and f.bit_signed %}
-ImGui::Text("%lld", read_sbits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}));
+{{ out }}("%lld", read_sbits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}));
 {% elif f.bit_width and f.kind != 'enum' %}
-ImGui::Text("%llu", read_bits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}));
+{{ out }}("%llu", read_bits({{ base }}, {{ f.offset }}, {{ f.size or 1 }}, {{ f.bit_offset or 0 }}, {{ f.bit_width }}));
 {% elif f.kind == 'pointer' %}
-ImGui::Text("0x%016llX", static_cast<unsigned long long>(read_at<std::uintptr_t>({{ base }}, {{ f.offset }})));
+{{ out }}("0x%016llX", static_cast<unsigned long long>(read_at<std::uintptr_t>({{ base }}, {{ f.offset }})));
 {% elif f.kind == 'enum' and f.enum_unsigned %}
 {
     // Type sous-jacent non signe : X = 200 sur un uint8_t reste 200.
@@ -241,9 +202,9 @@ ImGui::Text("0x%016llX", static_cast<unsigned long long>(read_at<std::uintptr_t>
     default: break;
     }
     if (name != nullptr)
-        ImGui::Text("%s (%llu)", name, v);
+        {{ out }}("%s (%llu)", name, v);
     else
-        ImGui::Text("%llu", v);
+        {{ out }}("%llu", v);
 }
 {% elif f.kind == 'enum' %}
 {
@@ -260,13 +221,66 @@ ImGui::Text("0x%016llX", static_cast<unsigned long long>(read_at<std::uintptr_t>
     default: break;
     }
     if (name != nullptr)
-        ImGui::Text("%s (%lld)", name, v);
+        {{ out }}("%s (%lld)", name, v);
     else
-        ImGui::Text("%lld", v);
+        {{ out }}("%lld", v);
 }
 {% elif f.printf_fmt %}
-ImGui::Text("{{ f.printf_fmt }}", {{ f.printf_expr | replace('{expr}', 'read_at<' ~ f.read_type ~ '>(' ~ base ~ ', ' ~ f.offset ~ ')') }});
+{{ out }}("{{ f.printf_fmt }}", {{ f.printf_expr | replace('{expr}', 'read_at<' ~ f.read_type ~ '>(' ~ base ~ ', ' ~ f.offset ~ ')') }});
 {% endif %}
+{%- endmacro %}
+
+{% macro emit_item(f, base, level, extra, label='') %}
+{%- set sub = 'b%d' % level %}
+{%- set iv = 'i%d' % level %}
+{%- set absx = '%d%s' % (f.abs_offset, extra) %}
+{%- set lab = label or '"%s##%d"' % (f.label | cstr, f.abs_offset) %}
+{%- set docarg = (', false, "' ~ (f.doc | cstr) ~ '"') if f.get('doc') else '' %}
+{% if f.kind == 'padding' %}
+detail::row("{{ f.label }}##pad{{ f.abs_offset }}", "", {{ absx }}, {{ f.size }}, detail::RowKind::Padding, detail::kColorPadding);
+{% elif f.is_static %}
+detail::row("{{ f.label | cstr }}", "{{ f.type | cstr }}", 0, 0, detail::RowKind::Leaf, detail::kColorDefault{{ docarg }});
+ImGui::TextDisabled("statique, hors instance");
+{% elif f.truncated in ('cycle', 'depth', 'opaque', 'virtual', 'offset') %}
+detail::row({{ lab }}, "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Leaf, {{ f.color }}{{ docarg }});
+ImGui::TextDisabled("[{{ f.truncated }}]");
+{% elif f.element %}
+{
+    const bool open_{{ level }} = detail::row({{ lab }}, "{{ f.type | cstr }}", {{ absx }}, {{ f.size }}, detail::RowKind::Aggregate, {{ f.color }}{{ docarg }});
+{% if f.has_text %}
+    ImGuiTextBuffer text_{{ level }};
+    {{ emit_value(f, base, level, 'text_%d.appendf' % level) | trim | indent(4) }}
+    ImGui::TextUnformatted(text_{{ level }}.begin(), text_{{ level }}.end());
+{% endif %}
+    if (open_{{ level }}) {
+        for (int {{ iv }} = 0; {{ iv }} < {{ [f.array_len, max_elements] | min }}; ++{{ iv }}) {
+            ImGui::PushID({{ iv }});
+            const std::uint8_t* {{ sub }} = {{ base }} + {{ f.offset }} + {{ iv }} * {{ f.stride }};
+            (void){{ sub }};
+            char label_{{ iv }}[24];
+            std::snprintf(label_{{ iv }}, sizeof(label_{{ iv }}), "[%d]", {{ iv }});
+            {{ emit_item(f.element, sub, level + 1, extra ~ ' + ' ~ iv ~ ' * ' ~ f.stride, 'label_' ~ iv) | trim | indent(12) }}
+            ImGui::PopID();
+        }
+{% if f.array_len > max_elements %}
+        detail::row("...", "", {{ absx }} + {{ max_elements * f.stride }}, {{ (f.array_len - max_elements) * f.stride }}, detail::RowKind::Leaf, detail::kColorDefault);
+        ImGui::TextDisabled("{{ f.array_len - max_elements }} autres elements");
+{% endif %}
+        ImGui::TreePop();
+    }
+}
+{% elif f.rows %}
+if (detail::row({{ lab }}, "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Aggregate, {{ f.color }}{{ docarg }})) {
+    const std::uint8_t* {{ sub }} = {{ base }} + {{ f.offset }};
+    (void){{ sub }};  // inutilise si seul du padding est visible
+{% for child in f.rows %}
+{{ emit_item(child, sub, level + 1, extra) | indent(4, true) }}
+{% endfor %}
+    ImGui::TreePop();
+}
+{% else %}
+detail::row({{ lab }}, "{{ f.type | cstr }}", {{ absx }}, {{ f.size or 0 }}, detail::RowKind::Leaf, {{ f.color }}{{ docarg }});
+{{ emit_value(f, base, level, 'ImGui::Text') | trim }}
 {% endif %}
 {%- endmacro %}
 

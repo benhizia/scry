@@ -19,6 +19,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from scry import model
 from scry.config import Config, load_config
+from scry.runtime import memory
 
 
 def _cpp_identifier(name: str) -> str:
@@ -26,6 +27,14 @@ def _cpp_identifier(name: str) -> str:
     if not out or out[0].isdigit():
         out = "_" + out
     return out
+
+
+def _element(fld: model.Field) -> Optional[model.Field]:
+    """L'element type d'un tableau que l'on ouvre, au debut du tableau. Pas un char[50], qui se
+    lit comme un texte : memes regles que l'IHM Python (scry.ui.tree)."""
+    if fld.kind != model.ARRAY or fld.elem_type == "char" or not (fld.array_len and fld.size):
+        return None
+    return memory.element(fld, 0)
 
 
 def field_context(fld: model.Field) -> Dict:
@@ -70,10 +79,20 @@ def field_context(fld: model.Field) -> Dict:
         "enum_cases": model.enum_cases(fld) if fld.kind == model.ENUM else [],
         "enum_unsigned": fld.enum_unsigned,
     }
+    # Tableau : son element type, lu a un pas pres pour chaque indice. 'has_text' dit si la
+    # valeur s'ecrit sur une ligne : pas celle d'une structure, donc pas non plus d'un tableau
+    # de structures.
+    elem = _element(fld)
+    ctx["element"] = field_context(elem) if elem is not None else None
+    ctx["stride"] = fld.size // fld.array_len if elem is not None else 0
+    ctx["has_text"] = (is_char_array or fld.kind in (model.POINTER, model.ENUM)
+                       or fld.is_bitfield or fmt is not None
+                       or (elem is not None and ctx["element"]["has_text"]))
     # Lignes du tree-table : membres et trous de padding, dans l'ordre des
     # offsets, comme dans l'IHM Python.
-    ctx["rows"] = _rows(fld.children, fld.size, fld.abs_offset,
-                        with_holes=model.shows_holes(fld), vptr=fld.is_polymorphic)
+    ctx["rows"] = [] if elem is not None else _rows(
+        fld.children, fld.size, fld.abs_offset,
+        with_holes=model.shows_holes(fld), vptr=fld.is_polymorphic)
     ctx["children"] = [r for r in ctx["rows"] if r["kind"] != "padding"]
     return ctx
 
@@ -237,6 +256,9 @@ def build_context(structs: List[model.Struct], cfg: Optional[Config] = None,
         "abi_header": cfg.abi_header,
         "cl_flags": cfg.cl_flags,
         "emit_abi_checks": cfg.emit_abi_checks,
+        # Memes limites que l'IHM Python : resume d'un tableau, et tableau ouvert.
+        "max_shown": memory.MAX_SHOWN,
+        "max_elements": memory.MAX_ELEMENTS,
         "compiler": cfg.compiler,
         "arch": cfg.arch,
         "std": cfg.std,

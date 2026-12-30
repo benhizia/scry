@@ -13,11 +13,9 @@ from typing import List, Optional, Set, Tuple
 
 from scry import model
 from scry.codegen.raven import unit_of
-from scry.runtime.memory import element
+from scry.runtime.memory import MAX_ELEMENTS, element
 
 PADDING = "padding"
-# Un tableau ouvert montre au plus autant d'elements : au-dela, une ligne le dit.
-MAX_ELEMENTS = 4096
 
 
 class TreeNode(object):
