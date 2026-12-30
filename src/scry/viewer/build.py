@@ -202,10 +202,12 @@ def build(structs: Sequence[model.Struct], cfg: Config, header=None,
              + [str(imgui / src) for src in missing], obj_dir)
 
     exe = out / EXE_NAME
+    fonts = Path(str(files("scry.ui") / "fonts")).as_posix()
     includes = imgui_inc + ["/I%s" % d for d in verify.include_dirs(structs, cfg)]
     log("[viewer] Compilation du visualiseur (%s)" % " ".join(flags))
     _run(common + includes + ["/DSCRY_NS=%s" % cfg.cpp_namespace,
                               '/DSCRY_SHM_NAME="%s"' % producer.segment_name(cfg),
+                              '/DSCRY_FONTS_DIR="%s"' % fonts,
                               str(viewer_source()), "/Fo%s\\" % obj_dir, "/Fe%s" % exe]
          + [str(o) for o in imgui_objs]
          + ["/link", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup"] + LIBS, obj_dir)
