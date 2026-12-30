@@ -377,6 +377,35 @@ def cmd_verify(args, cfg):
     return 1 if failed else _exit_code(introspector)
 
 
+def cmd_audit(args, cfg):
+    """Tous les headers d'un projet, confrontes au compilateur, avec la raison de chaque echec."""
+    from scry import audit
+
+    try:
+        headers = audit.find_headers(args.paths, args.skip or [])
+    except ValueError as exc:
+        print("[erreur] %s" % exc, file=sys.stderr)
+        return 1
+    if not headers:
+        print("[erreur] aucun header sous %s" % ", ".join(args.paths), file=sys.stderr)
+        return 1
+    from scry import verify
+    flags = audit.model_flags(cfg)
+    print("%d headers, compiles avec %s %s, en %s"
+          % (len(headers), verify.compiler_label(cfg), flags, args.std or cfg.std))
+    done = []
+
+    def progress(result):
+        done.append(result)
+        print("  %d/%d" % (len(done), len(headers)), end="\r", file=sys.stderr, flush=True)
+
+    results = audit.run(headers, cfg, args.include or [], args.std or "", args.jobs,
+                        progress if sys.stderr.isatty() else None)
+    for line in audit.report(results, args.verbose):
+        print(line)
+    return 1 if any(r.state in audit.FAILURES for r in results) else 0
+
+
 def cmd_viewer(args, cfg):
     """Compile le visualiseur C++ natif a partir du header genere."""
     if cfg.compiler != "msvc":
@@ -509,6 +538,16 @@ def main(argv=None):
                               help="compile les assertions ABI (cl, g++, clang++), par profil")
     p_verify.add_argument("-p", "--profile", action="append", metavar="NOM",
                           help="ne verifier que ce profil, cumulable")
+    p_audit = sub.add_parser("audit", parents=[common],
+                             help="confronte tous les headers d'un projet au compilateur")
+    p_audit.add_argument("paths", nargs="+", metavar="DOSSIER", help="dossiers ou headers")
+    p_audit.add_argument("-I", "--include", action="append", metavar="DOSSIER",
+                         help="dossier d'include en plus de [castxml] include_paths, cumulable")
+    p_audit.add_argument("--std", metavar="STD", help="standard C++ (c++20) ; sinon [castxml] std")
+    p_audit.add_argument("--skip", action="append", metavar="MOTIF",
+                         help="ne pas auditer ces headers ('tests/*'), cumulable")
+    p_audit.add_argument("-j", "--jobs", type=int, default=0, metavar="N",
+                         help="headers en parallele ; 8 au plus par defaut")
     p_viewer = sub.add_parser("viewer", parents=[common],
                               help="compile le visualiseur C++ natif (ImGui, DirectX 11)")
     p_viewer.add_argument("--run", action="store_true",
@@ -535,7 +574,7 @@ def main(argv=None):
     handlers = {"check": cmd_check, "dump": cmd_dump, "gen": cmd_gen,
                 "json": cmd_json, "diff": cmd_diff, "ui": cmd_ui, "verify": cmd_verify,
                 "producer": cmd_producer, "watch": cmd_watch, "raven": cmd_raven,
-                "viewer": cmd_viewer, "cache": cmd_cache}
+                "viewer": cmd_viewer, "audit": cmd_audit, "cache": cmd_cache}
     handler = handlers.get(args.cmd)
     if handler is None:
         ap.print_help()

@@ -109,6 +109,7 @@ scry json modele.json    exporte le modèle, plateforme comprise
 scry diff ref.json       compare au modèle de référence, code 1 si l'ABI a changé
 scry ui                  visualiseur ImGui
 scry verify              compile les assertions ABI (cl, g++ ou clang++), pour chaque profil de build
+scry audit DOSSIER       confronte tous les headers d'un projet au compilateur
 scry viewer --run        compile et lance le visualiseur C++ natif (ImGui, DirectX 11)
 scry producer --run      compile et lance le producteur de démo en mémoire partagée
 scry watch               affiche en continu les valeurs publiées dans un canal
@@ -120,6 +121,30 @@ scry cache [--clear]     où est le cache de parsing, ce qu'il pèse ; --clear l
 Options communes : `-H / --header` cible un autre header, `-c / --config` un
 autre fichier de configuration, `-t / --type` et `-x / --exclude-type` filtrent
 les types.
+
+### Contrôler tous les headers d'un projet
+
+```
+scry audit X:\MonProjet --std c++20
+```
+
+Chaque header est lu par castxml, puis ses assertions sont compilées par le vrai
+compilateur. Il a un et un seul de ces états :
+
+| État | Sens |
+|---|---|
+| confirmé | les assertions compilent : Scry et le compilateur sont d'accord |
+| refusé | une assertion échoue : autres options de build que celles du modèle, ou bug de Scry |
+| non compilable | castxml l'a lu, mais le compilateur refuse le header lui-même |
+| pas lu | castxml n'a pas pu le compiler ; la raison est donnée |
+| sans structure | lu, rien à vérifier |
+
+Un include introuvable est cherché dans les dossiers audités ; s'il n'y a qu'un
+candidat, son dossier est ajouté, et rappelé à la fin pour `[castxml]
+include_paths`. `-I` en ajoute à la main (ImGui, Qt…). Les dossiers `third_party`,
+`build`, `generated` et cachés sont ignorés. Les options de build sont celles du
+modèle (`[castxml] cl_flags`) : pour comparer release et debug, `scry verify`.
+Code de retour : 1 s'il reste un header refusé, non compilable ou pas lu.
 
 ### Filtrer les types
 
@@ -892,7 +917,7 @@ lisible : `git show 7053655^:docs/AMELIORATIONS.md`.
 | D2, en partie | `scry raven --endian big` ; le décodage Python reste petit-boutiste |
 | D5 | descripteur `.rvndesc` pour Vigie (`scry raven`) |
 | E1, F1 | cache de parsing par défaut, nettoyage |
-| hors plan | IHM Python sur imgui-bundle, identité visuelle, valeurs et éléments des tableaux dans les deux IHM |
+| hors plan | IHM Python sur imgui-bundle, identité visuelle, valeurs et éléments des tableaux dans les deux IHM, `scry audit` |
 
 **Passé à Vigie** : enregistrement et rejeu (B7), transport réseau (C5).
 
