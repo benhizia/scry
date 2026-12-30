@@ -192,7 +192,8 @@ docstring de `src/scry/codegen/raven.py`.
 CI (`.github/workflows/ci.yml`) : lint et suite complète sous Linux (g++) et
 Windows (cl), avec le vrai castxml, à chaque PR.
 
-Non fait à ce stade : l'édition des valeurs dans les IHM (C2). Voir § 9.
+Le plan de développement est clos : voir § 9 pour ce qui est fait, passé à Vigie
+ou abandonné.
 
 ---
 
@@ -861,12 +862,52 @@ garde son état, puisque c'est lui qui continue de tourner.
 
 ---
 
-## 9. Améliorations
+## 9. Plan de développement : état final (30 décembre 2026)
 
-Déjà faits : la CI Linux et Windows/MSVC (A1), le cache de
-parsing par défaut (E1), le filtrage des types, les fonctions du header, les
-vues sur les conteneurs STL, le rechargement à chaud, le budget par tick, la
-liste blanche d'écriture, et le nettoyage (F1).
+Scry a un but : donner l'introspection de vieux headers C++, et faire comprendre
+leur place en mémoire. Ses IHM en sont la preuve et l'exemple ; observer, forcer,
+enregistrer et tracer sont le métier de Vigie. Le plan est clos sur cette base.
+Les repères (A1, B1…) sont ceux du plan d'origine, retiré du dépôt et toujours
+lisible : `git show 7053655^:docs/AMELIORATIONS.md`.
+
+**Fait**
+
+| Repère | Sujet |
+|---|---|
+| A1, A2, A3 | CI Linux et Windows, vérification sous MSVC, ordre des champs de bits |
+| B1, B2, B3 | Python embarqué : fonctions du header, vues sur les conteneurs, rechargement à chaud |
+| B5, B6 | Python embarqué : budget de temps par cycle, liste blanche d'écriture |
+| B8, en partie | unités lues dans les commentaires (IHM, `.rvndesc`) ; pas les bornes |
+| C1 | filtrage des types |
+| D2, en partie | `scry raven --endian big` ; le décodage Python reste petit-boutiste |
+| D5 | descripteur `.rvndesc` pour Vigie (`scry raven`) |
+| E1, F1 | cache de parsing par défaut, nettoyage |
+| hors plan | IHM Python sur imgui-bundle, identité visuelle, valeurs et éléments des tableaux dans les deux IHM |
+
+**Passé à Vigie** : enregistrement et rejeu (B7), transport réseau (C5).
+
+**Abandonné**, parce que Vigie le fait ou que c'est son rôle : édition des valeurs
+(C2), courbes (C3), alertes sur condition (C4).
+
+**Pas fait, à reprendre seulement si un besoin réel se présente** : conteneurs STL
+illisibles à distance (A4), bases virtuelles (A5), vue numpy d'une structure
+entière (B4), couverture des scénarios (B9), conseiller de layout (C6),
+instanciation de templates par la configuration (D1), renommages dans `scry diff`
+(D3), schéma JSON publié (D4), bindings en plusieurs fichiers (E2), wheel publiée
+(E3), module CMake (E4), découpage des gros modules (F2).
+
+### Qui prouve quoi
+
+| Preuve | Ce qu'elle établit |
+|---|---|
+| `static_assert` générés | `sizeof`, `alignof` et l'offset des membres publics de premier niveau sont ceux du vrai compilateur |
+| visualiseur C++ (`scry viewer`) | ces assertions compilent, et le C++ généré relit les octets ; il ne lit **pas** le `.rvndesc` |
+| `tests/test_valeurs_cpp.py` | le C++ généré retrouve les valeurs écrites par le compilateur, et les mêmes que l'IHM Python |
+| `tests/test_ordre_bits.py`, `tests/test_raven_e2e.py` | le `.rvndesc` décrit les bons bits ; Vigie le relit de bout en bout |
+
+Les assertions ne disent rien du type ni du nombre d'éléments d'un tableau : un
+`float[4]` décrit comme `int[4]` les passerait. Ce sont les tests de valeurs qui
+le couvrent.
 
 ---
 

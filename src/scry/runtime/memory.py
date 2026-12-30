@@ -88,6 +88,8 @@ _DIMS_RE = re.compile(r"^(.*?) ?\[(\d+)\]((?:\[\d+\])*)$")
 
 # Valeurs montrees sur la ligne d'un tableau ; au-dela, '...'.
 MAX_SHOWN = 8
+# Un tableau ouvert montre au plus autant d'elements : au-dela, une ligne le dit.
+MAX_ELEMENTS = 4096
 
 
 def element(field: model.Field, index: int) -> model.Field:
