@@ -42,6 +42,32 @@ def _join(fragments: List[str]) -> str:
     return " ".join(t for t in (_clean(f) for f in fragments) if t)
 
 
+def _is_rule(word: str, length: int) -> bool:
+    """Filet de separation : '------', '=====', '*****'..."""
+    return len(word) >= length and word[0] in "-=*#~_+/" and word == word[0] * len(word)
+
+
+def without_banners(doc: str) -> str:
+    """Documentation sans les bannieres de section, pour l'afficher.
+
+    '// ---- 4. Titre ----' colle au-dessus d'une structure annonce une partie du header,
+    il ne la documente pas. Le modele garde le commentaire entier : son export et le code
+    genere n'en dependent pas.
+    """
+    words, kept, i = doc.split(), [], 0
+    while i < len(words):
+        # Plus exigeant au milieu d'un texte : 'a --- b' est une vraie phrase.
+        if not _is_rule(words[i], 6 if kept else 3):
+            kept.append(words[i])
+            i += 1
+            continue
+        # Le titre va jusqu'au filet qui ferme la banniere ; sans lui, seul le filet part.
+        end = next((j for j in range(i + 1, len(words))
+                    if _is_rule(words[j], 3) and words[j][0] == words[i][0]), i)
+        i = end + 1
+    return " ".join(kept)
+
+
 def find_comment_start(line: str) -> int:
     """Position du premier '//' ou '/*' hors litteral, ou -1.
 

@@ -21,3 +21,4 @@
 *.dat  binary
 *.png  binary
 *.exe  binary
+*.ttf  binary

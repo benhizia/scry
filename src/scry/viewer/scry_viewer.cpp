@@ -127,26 +127,115 @@ const char* build_label()
 #endif
 }
 
-const ImVec4 kPaddingColor(0.95f, 0.60f, 0.25f, 1.0f);
+// -----------------------------------------------------------------------------
+// Theme : la palette et les polices de l'IHM Python (scry/ui/theme.py). Violet pour
+// designer, orange pour le padding seulement.
+// -----------------------------------------------------------------------------
+constexpr ImVec4 rgb(unsigned code, float alpha = 1.0f)
+{
+    return ImVec4(((code >> 16) & 0xFF) / 255.0f, ((code >> 8) & 0xFF) / 255.0f,
+                  (code & 0xFF) / 255.0f, alpha);
+}
+
+const ImVec4 kBg = rgb(0x0E1116), kSurface = rgb(0x151A21), kRaised = rgb(0x1B222B);
+const ImVec4 kLine = rgb(0x262E39), kLineStrong = rgb(0x3A4554);
+const ImVec4 kText = rgb(0xE6EAF0), kMuted = rgb(0x8B96A5);
+const ImVec4 kAccent = rgb(0xB79CF7), kAccentBg = rgb(0x2F2650);
+const ImVec4 kPaddingColor = rgb(0xF2A93B), kErrorColor = rgb(0xF06A6A);
+
+ImFont* g_title = nullptr;  // Inter demi-gras ; nullptr : police courante
+ImFont* g_mono = nullptr;   // JetBrains Mono, pour le code et les valeurs
+
+constexpr float kTextSize = 15.0f, kMonoSize = 16.0f;
+
+// Dossier des polices du paquet Python, passe par scry viewer.
+#ifndef SCRY_FONTS_DIR
+#define SCRY_FONTS_DIR ""
+#endif
+
+ImFont* load_font(const char* file, float size)
+{
+    ImFontConfig config;
+    config.Flags |= ImFontFlags_NoLoadError;  // fichier absent : nullptr
+    const std::string path = std::string(SCRY_FONTS_DIR) + "/" + file;
+    return ImGui::GetIO().Fonts->AddFontFromFileTTF(path.c_str(), size, &config);
+}
+
+void apply_theme(float scale)
+{
+    ImGuiStyle& s = ImGui::GetStyle();
+    s.WindowPadding = ImVec2(12, 10);
+    s.FramePadding = ImVec2(9, 5);
+    s.CellPadding = ImVec2(8, 4);
+    s.ItemSpacing = ImVec2(9, 7);
+    s.ItemInnerSpacing = ImVec2(7, 5);
+    s.IndentSpacing = 18;
+    s.ScrollbarSize = 12;
+    s.ChildRounding = 10;
+    s.FrameRounding = 7;
+    s.PopupRounding = 8;
+    s.ScrollbarRounding = 6;
+    s.WindowBorderSize = 0;
+    s.FrameBorderSize = 1;
+    s.ScaleAllSizes(scale);
+    s.FontScaleDpi = scale;
+
+    ImVec4* c = s.Colors;
+    const ImVec4 none(0, 0, 0, 0);
+    c[ImGuiCol_Text] = kText;
+    c[ImGuiCol_TextDisabled] = kMuted;
+    c[ImGuiCol_WindowBg] = kBg;
+    c[ImGuiCol_ChildBg] = kSurface;
+    c[ImGuiCol_PopupBg] = kRaised;
+    c[ImGuiCol_Border] = c[ImGuiCol_Separator] = kLine;
+    c[ImGuiCol_FrameBg] = c[ImGuiCol_Button] = kRaised;
+    c[ImGuiCol_FrameBgHovered] = c[ImGuiCol_FrameBgActive] = c[ImGuiCol_ButtonHovered] = kLine;
+    c[ImGuiCol_ButtonActive] = c[ImGuiCol_SeparatorHovered] = kLineStrong;
+    c[ImGuiCol_Header] = c[ImGuiCol_HeaderActive] = kAccentBg;
+    c[ImGuiCol_HeaderHovered] = kLine;
+    c[ImGuiCol_CheckMark] = c[ImGuiCol_NavCursor] = c[ImGuiCol_SeparatorActive] = kAccent;
+    c[ImGuiCol_TextSelectedBg] = rgb(0xB79CF7, 0.30f);
+    c[ImGuiCol_ScrollbarBg] = c[ImGuiCol_TableRowBg] = none;
+    c[ImGuiCol_ScrollbarGrab] = kLineStrong;
+    c[ImGuiCol_ScrollbarGrabHovered] = kMuted;
+    c[ImGuiCol_ScrollbarGrabActive] = kAccent;
+    c[ImGuiCol_TableHeaderBg] = kRaised;
+    c[ImGuiCol_TableBorderStrong] = c[ImGuiCol_TableBorderLight] = kLine;
+    c[ImGuiCol_TableRowBgAlt] = rgb(0x1B222B, 0.45f);
+
+    // La premiere chargee est celle par defaut.
+    if (load_font("Inter-Regular.ttf", kTextSize) == nullptr)
+        return;
+    g_title = load_font("Inter-SemiBold.ttf", kTextSize);
+    g_mono = load_font("JetBrainsMono-Regular.ttf", kMonoSize);
+}
+
+void draw_title(const char* text)
+{
+    ImGui::PushFont(g_title, 0.0f);
+    ImGui::TextUnformatted(text);
+    ImGui::PopFont();
+}
 
 // -----------------------------------------------------------------------------
 // Interface : meme organisation que l'IHM Python, liste a gauche et
 // tree-table genere a droite.
 // -----------------------------------------------------------------------------
-void draw_structs(ViewerState& state, float reserve)
+void draw_structs(ViewerState& state)
 {
-    ImGui::Text("Structures");
+    draw_title("Structures");
     ImGui::SameLine();
     ImGui::TextDisabled("(%zu)", gen::kStructCount);
     const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                   ImGuiTableFlags_SizingStretchProp;
-    if (!ImGui::BeginTable("liste", 3, flags, ImVec2(0.0f, -reserve)))
+    if (!ImGui::BeginTable("liste", 3, flags))
         return;
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn("Nom", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-    ImGui::TableSetupColumn("sizeof", ImGuiTableColumnFlags_WidthFixed, 52.0f);
-    ImGui::TableSetupColumn("pad", ImGuiTableColumnFlags_WidthFixed, 36.0f);
+    ImGui::TableSetupColumn("sizeof", ImGuiTableColumnFlags_WidthFixed, 4.0f * ImGui::GetFontSize());
+    ImGui::TableSetupColumn("pad", ImGuiTableColumnFlags_WidthFixed, 3.0f * ImGui::GetFontSize());
     ImGui::TableHeadersRow();
+    ImGui::PushFont(g_mono, g_mono != nullptr ? kMonoSize : 0.0f);
     for (std::size_t i = 0; i < gen::kStructCount; ++i) {
         const gen::StructInfo& info = gen::kStructs[i];
         ImGui::TableNextRow();
@@ -157,8 +246,8 @@ void draw_structs(ViewerState& state, float reserve)
         if (ImGui::Selectable(label, state.selected == i, ImGuiSelectableFlags_SpanAllColumns))
             state.selected = i;
         if (ImGui::IsItemHovered() && info.default_instance() == nullptr)
-            ImGui::SetTooltip("Abstrait, non constructible par defaut, ou constructeur\n"
-                              "defini hors du header : seul le motif de demo est disponible.");
+            ImGui::SetTooltip("Abstrait, non constructible par défaut, ou constructeur\n"
+                              "défini hors du header : seul le motif de démo est disponible.");
         ImGui::PopID();
         ImGui::TableNextColumn();
         ImGui::Text("%zu", info.size);
@@ -168,30 +257,31 @@ void draw_structs(ViewerState& state, float reserve)
         else
             ImGui::TextDisabled("0");
     }
+    ImGui::PopFont();
     ImGui::EndTable();
 }
 
-void draw_members(ViewerState& state, float reserve)
+void draw_members(ViewerState& state)
 {
     const gen::StructInfo& info = gen::kStructs[state.selected];
-    ImGui::Text("%s", info.name);
+    draw_title(info.name);
     ImGui::SameLine();
     ImGui::TextDisabled("sizeof %zu   alignof %zu   padding %zu%s", info.size, info.align,
                         info.padding, info.polymorphic ? "   polymorphe" : "");
 
     if (state.source == static_cast<int>(Source::Shm)) {
         if (!state.reader) {
-            ImGui::TextColored(kPaddingColor, "Canal '%s' indisponible : %s", state.shm_name,
+            ImGui::TextColored(kErrorColor, "Canal '%s' indisponible : %s", state.shm_name,
                                state.shm_error.c_str());
             return;
         }
         if (state.reader->payload_size() != info.size) {
-            ImGui::TextColored(kPaddingColor, "Le canal publie %s (%zu o), pas cette structure.",
+            ImGui::TextColored(kErrorColor, "Le canal publie %s (%zu o), pas cette structure.",
                                state.reader->type_name(), state.reader->payload_size());
             return;
         }
         if (state.shm_sequence == 0) {
-            ImGui::TextDisabled("En attente d'une premiere publication...");
+            ImGui::TextDisabled("En attente d'une première publication...");
             return;
         }
     }
@@ -201,14 +291,14 @@ void draw_members(ViewerState& state, float reserve)
                                    ? demo_buffer(state.selected)
                                    : state.shm_bytes.data();
     if (base == nullptr) {
-        ImGui::TextColored(kPaddingColor, "Type abstrait, non constructible par defaut, ou "
-                                          "constructeur defini hors du header : passer en "
-                                          "motif de demo.");
+        ImGui::TextColored(kErrorColor, "Type abstrait, non constructible par défaut, ou "
+                                          "constructeur défini hors du header : passer en "
+                                          "motif de démo.");
         return;
     }
-    ImGui::BeginChild("membres", ImVec2(0.0f, -reserve));
+    ImGui::PushFont(g_mono, g_mono != nullptr ? kMonoSize : 0.0f);
     info.draw(base);
-    ImGui::EndChild();
+    ImGui::PopFont();
 }
 
 void draw_ui(ViewerState& state)
@@ -224,21 +314,22 @@ void draw_ui(ViewerState& state)
     ImGui::PopStyleVar();
 
     // Barre d'outils
-    ImGui::Text("Memoire");
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Mémoire");
     ImGui::SameLine();
-    ImGui::RadioButton("instance C++ (initialiseurs par defaut)", &state.source,
+    ImGui::RadioButton("instance C++ (initialiseurs par défaut)", &state.source,
                        static_cast<int>(Source::Instance));
     ImGui::SameLine();
-    ImGui::RadioButton("motif de demo", &state.source, static_cast<int>(Source::Demo));
+    ImGui::RadioButton("motif de démo", &state.source, static_cast<int>(Source::Demo));
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Buffer rempli par (i * 7 + 3) %% 251 : les memes octets que\n"
-                          "l'IHM Python en mode motif de demo.");
+        ImGui::SetTooltip("Buffer rempli par (i * 7 + 3) %% 251 : les mêmes octets que\n"
+                          "l'IHM Python en mode motif de démo.");
     ImGui::SameLine();
     const bool was_shm = state.source == static_cast<int>(Source::Shm);
-    ImGui::RadioButton("memoire partagee", &state.source, static_cast<int>(Source::Shm));
+    ImGui::RadioButton("mémoire partagée", &state.source, static_cast<int>(Source::Shm));
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Canal Scry publie par un autre processus (scry producer, ou\n"
-                          "scry::shm::Publisher dans l'application), relu a chaque frame.");
+        ImGui::SetTooltip("Canal Scry publié par un autre processus (scry producer, ou\n"
+                          "scry::shm::Publisher dans l'application), relu à chaque image.");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(140.0f);
     if (ImGui::InputText("##segment", state.shm_name, sizeof(state.shm_name)))
@@ -252,28 +343,30 @@ void draw_ui(ViewerState& state)
             ImGui::TextDisabled("publication %llu",
                                 static_cast<unsigned long long>(state.shm_sequence / 2));
         else
-            ImGui::TextColored(kPaddingColor, "indisponible");
+            ImGui::TextColored(kErrorColor, "indisponible");
     } else {
         state.reader.reset();
     }
     ImGui::SameLine();
     ImGui::TextDisabled("   |   ImGui %s   |   %s", IMGUI_VERSION, build_label());
-    ImGui::Separator();
 
     const float reserve = ImGui::GetFrameHeightWithSpacing();
-    if (ImGui::BeginTable("layout", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_BordersInnerV)) {
+    if (ImGui::BeginTable("layout", 2, ImGuiTableFlags_Resizable | ImGuiTableFlags_NoPadOuterX)) {
         ImGui::TableSetupColumn("Structures", ImGuiTableColumnFlags_WidthStretch, 0.25f);
         ImGui::TableSetupColumn("Membres", ImGuiTableColumnFlags_WidthStretch, 0.75f);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
-        draw_structs(state, reserve);
+        if (ImGui::BeginChild("liste", ImVec2(0.0f, -reserve), ImGuiChildFlags_Borders))
+            draw_structs(state);
+        ImGui::EndChild();
         ImGui::TableNextColumn();
-        draw_members(state, reserve);
+        if (ImGui::BeginChild("membres", ImVec2(0.0f, -reserve), ImGuiChildFlags_Borders))
+            draw_members(state);
+        ImGui::EndChild();
         ImGui::EndTable();
     }
 
-    ImGui::Separator();
-    ImGui::TextDisabled("%zu structure(s)   |   static_assert d'ABI valides a la compilation "
+    ImGui::TextDisabled("%zu structure(s)   |   static_assert d'ABI validés à la compilation "
                         "pour cette configuration", gen::kStructCount);
     ImGui::End();
 }
@@ -349,15 +442,12 @@ int main(int argc, char** argv)
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     io.IniFilename = nullptr;  // layout recalcule a chaque frame, rien a sauver
 
-    ImGui::StyleColorsDark();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.ScaleAllSizes(main_scale);
-    style.FontScaleDpi = main_scale;
+    apply_theme(main_scale);
 
     ImGui_ImplWin32_Init(hwnd);
     ImGui_ImplDX11_Init(g_pd3dDevice, g_pd3dDeviceContext);
 
-    const float clear_color[4] = {0.10f, 0.10f, 0.12f, 1.0f};
+    const float clear_color[4] = {kBg.x, kBg.y, kBg.z, 1.0f};
 
     bool done = false;
     while (!done) {

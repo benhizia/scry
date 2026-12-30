@@ -107,9 +107,14 @@ def _bit_unit(off: int, fld: model.Field) -> Optional[Tuple[int, int, int]]:
     return model.bit_storage_unit(off, fld.bit_offset, fld.bit_width, fld.size)
 
 
-def _unit(fld: model.Field) -> str:
+def unit_of(fld: model.Field) -> str:
+    """'m/s' pour un commentaire '[m/s] vitesse sol', "" sans unite."""
     m = _UNIT_RE.match(fld.doc or "")
-    return m.group(1).replace(" ", "_") if m else "-"
+    return m.group(1) if m else ""
+
+
+def _unit(fld: model.Field) -> str:
+    return unit_of(fld).replace(" ", "_") or "-"
 
 
 class _Builder(object):

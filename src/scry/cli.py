@@ -406,11 +406,16 @@ def cmd_ui(args, cfg):
     L'import est local : sans lui, une machine sans OpenGL ne pourrait plus
     lancer 'scry check', ce qui est justement le diagnostic dont elle a besoin.
     """
+    if sys.version_info < (3, 11):
+        print("[erreur] scry ui demande Python 3.11 ou plus (imgui-bundle), et ce venv est en "
+              "%d.%d. Les autres commandes marchent des Python 3.9 ; scry viewer --run compile "
+              "un visualiseur C++ equivalent." % tuple(sys.version_info[:2]), file=sys.stderr)
+        return 1
     try:
         from scry.ui import app
     except ImportError as exc:
         print("[erreur] interface graphique indisponible : %s" % exc, file=sys.stderr)
-        print("Installer les dependances UI : pip install -e .[ui]", file=sys.stderr)
+        print('Installer les dependances UI : pip install -e ".[ui]"', file=sys.stderr)
         return 1
     app.main(cfg=cfg, header=args.header, include_types=args.type,
              exclude_types=args.exclude_type)

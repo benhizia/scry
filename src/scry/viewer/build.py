@@ -7,10 +7,10 @@ En mode motif de demo, il lit les memes octets que l'IHM Python : les valeurs
 affichees doivent coincider.
 
 Chaine :
-  1. Dear ImGui : sources dans [viewer] imgui_dir, 1.92 minimum. pyimgui
-     n'embarque pas les sources C++. Rien n'est telecharge sans demande
-     explicite : on les depose a la main (voir third_party/README.md), ou on
-     passe --fetch-imgui, ou [viewer] auto_download = true, pour un
+  1. Dear ImGui : sources dans [viewer] imgui_dir, 1.92 minimum.
+     imgui-bundle, qui sert a l'IHM Python, n'embarque pas les sources C++.
+     Rien n'est telecharge sans demande explicite : on les depose a la main (voir
+     third_party/README.md), ou on passe --fetch-imgui, ou [viewer] auto_download = true, pour un
      git clone au tag [viewer] imgui_tag.
   2. scry gen : les deux headers generes.
   3. cl : objets ImGui compiles une fois par jeu d'options, puis le
@@ -202,10 +202,12 @@ def build(structs: Sequence[model.Struct], cfg: Config, header=None,
              + [str(imgui / src) for src in missing], obj_dir)
 
     exe = out / EXE_NAME
+    fonts = Path(str(files("scry.ui") / "fonts")).as_posix()
     includes = imgui_inc + ["/I%s" % d for d in verify.include_dirs(structs, cfg)]
     log("[viewer] Compilation du visualiseur (%s)" % " ".join(flags))
     _run(common + includes + ["/DSCRY_NS=%s" % cfg.cpp_namespace,
                               '/DSCRY_SHM_NAME="%s"' % producer.segment_name(cfg),
+                              '/DSCRY_FONTS_DIR="%s"' % fonts,
                               str(viewer_source()), "/Fo%s\\" % obj_dir, "/Fe%s" % exe]
          + [str(o) for o in imgui_objs]
          + ["/link", "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup"] + LIBS, obj_dir)

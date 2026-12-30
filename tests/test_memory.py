@@ -192,3 +192,43 @@ def test_caracteres_larges_et_atomique_decodes():
     seq = field("seq", 0, 4, type_name="atomic<unsigned int>", kind=model.CLASS,
                 container="atomic", elem=valeur)
     assert memory.decode(src(_struct.pack("<I", 42)), seq) == "42"
+
+
+# ---------------------------------------------------------------------------
+# Tableaux
+# ---------------------------------------------------------------------------
+
+def _tableau(length, size, elem_type, elem_kind=model.FUNDAMENTAL, **kw):
+    return field("t", 0, size, type_name="?", kind=model.ARRAY, array_len=length,
+                 elem_type=elem_type, elem_kind=elem_kind, **kw)
+
+
+def test_tableau_de_scalaires():
+    """Un float[4] n'affichait aucune valeur dans l'IHM."""
+    payload = _struct.pack("<4f", 1.5, -2, 0, 1e9)
+    assert memory.decode(src(payload), _tableau(4, 16, "float")) == "[1.5, -2, 0, 1e+09]"
+    assert memory.decode(src(payload[:8]), _tableau(4, 16, "float")) is None   # hors du buffer
+
+
+def test_long_tableau_abrege():
+    payload = _struct.pack("<10i", *range(10))
+    assert memory.decode(src(payload), _tableau(10, 40, "int")) == "[0, 1, 2, 3, 4, 5, 6, 7, ...]"
+
+
+def test_tableau_a_deux_dimensions():
+    payload = _struct.pack("<6h", *range(6))
+    fld = _tableau(2, 12, "short int [3]")
+    assert memory.decode(src(payload), fld) == "[[0, 1, 2], [3, 4, 5]]"
+    ligne = memory.element(fld, 1)
+    assert (ligne.abs_offset, ligne.array_len, ligne.elem_type) == (6, 3, "short int")
+    cube = memory.element(_tableau(2, 48, "int [3][2]"), 0)
+    assert (cube.array_len, cube.elem_type, cube.size) == (3, "int [2]", 24)
+    noms = _tableau(2, 8, "char [4]")
+    assert memory.decode(src(b"ab\0\0cd\0\0"), noms) == '["ab", "cd"]'
+
+
+def test_tableau_d_enums_et_de_structures():
+    fld = _tableau(2, 2, "M", model.ENUM, enum_items=[("A", 0), ("B", 200)],
+                   enum_base="unsigned char")
+    assert memory.decode(src(b"\x00\xc8"), fld) == "[A (0), B (200)]"
+    assert memory.decode(src(bytes(8)), _tableau(2, 8, "::P", model.STRUCT)) is None
