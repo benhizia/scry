@@ -96,7 +96,7 @@ def _array_kind(fld: model.Field, char_unsigned: bool = False) -> str:
         return "uint" if fld.enum_unsigned else "enum"
     if fld.elem_kind == model.POINTER:
         return "pointer"
-    if fld.elem_kind in model.AGGREGATES or fld.elem_kind == model.ARRAY:
+    if fld.elem_kind in model.AGGREGATES + (model.ARRAY, model.UNKNOWN):
         return "other"
     return _kind(fld, _DIM_RE.sub("", fld.elem_type or "").strip(), char_unsigned)
 

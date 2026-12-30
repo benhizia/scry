@@ -487,8 +487,8 @@ mettre castxml à jour, ou épingler un toolset MSVC plus ancien via
 
 `scry gen` écrit deux headers dans `Generated/`.
 
-**`abi_checks.generated.h` : des `static_assert` sur `sizeof`, `alignof` et
-`offsetof`.** Il n'a aucune dépendance et ne contient aucun code : il est fait
+**`abi_checks.generated.h` : des `static_assert` sur `sizeof`, `alignof`,
+`offsetof`, et sur chaque membre.** Il n'a aucune dépendance et ne contient aucun code : il est fait
 pour être inclus dans le build de l'application cible, dans chaque
 configuration. Le modèle vient de castxml, le binaire vient du compilateur
 cible ; si les deux divergent, la compilation casse au lieu de produire un
@@ -496,7 +496,17 @@ visualiseur qui lit à côté. Sans ces assertions, un visualiseur mémoire se
 trompe silencieusement, et le diagnostic coûte des heures.
 
 `offsetof` n'est fiable que sur les membres de premier niveau, non statiques et
-hors champs de bits. Les assertions ne sont émises que pour ceux-là.
+hors champs de bits. Les assertions ne sont émises que pour ceux-là, s'ils sont
+publics. Pour chacun : son offset, sa taille, le nombre et la taille de ses
+dimensions, et son type. Un type fondamental est comparé par ce qui change la
+lecture des octets (taille, entier ou flottant, signe, booléen), pas par son nom :
+`int64_t` est un `long` sous Linux et un `long long` sous Windows. Une enum et un
+pointeur sont reconnus comme tels ; d'une structure, seule la taille est vérifiée,
+son contenu l'étant par ses propres assertions si elle fait partie du modèle.
+
+Hors de portée : membres privés ou protégés, champs de bits (voir
+`tests/test_ordre_bits.py`), intérieur des structures anonymes, membres statiques ;
+d'une référence, seuls la nature et, hors MSVC, l'offset (cl ne sait pas le donner).
 
 ### Qui calcule le layout, et ce qui le fait varier
 
@@ -900,14 +910,13 @@ instanciation de templates par la configuration (D1), renommages dans `scry diff
 
 | Preuve | Ce qu'elle établit |
 |---|---|
-| `static_assert` générés | `sizeof`, `alignof` et l'offset des membres publics de premier niveau sont ceux du vrai compilateur |
+| `static_assert` générés | `sizeof` et `alignof` des structures ; offset, taille, dimensions et type des membres publics de premier niveau : ceux du vrai compilateur |
 | visualiseur C++ (`scry viewer`) | ces assertions compilent, et le C++ généré relit les octets ; il ne lit **pas** le `.rvndesc` |
 | `tests/test_valeurs_cpp.py` | le C++ généré retrouve les valeurs écrites par le compilateur, et les mêmes que l'IHM Python |
 | `tests/test_ordre_bits.py`, `tests/test_raven_e2e.py` | le `.rvndesc` décrit les bons bits ; Vigie le relit de bout en bout |
 
-Les assertions ne disent rien du type ni du nombre d'éléments d'un tableau : un
-`float[4]` décrit comme `int[4]` les passerait. Ce sont les tests de valeurs qui
-le couvrent.
+`tests/test_asserts_membres.py` abîme le modèle, un membre à la fois, et vérifie que
+le compilateur refuse chaque description fausse.
 
 ---
 

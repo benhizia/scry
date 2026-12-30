@@ -25,6 +25,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 
 {% for h in source_headers %}
 #include "{{ h }}"
@@ -36,6 +37,49 @@
 #if defined(__GNUC__)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Winvalid-offsetof"
+#endif
+
+// Gardee a part : deux headers generes peuvent etre inclus dans le meme fichier.
+#ifndef SCRY_ABI_TRAITS
+#define SCRY_ABI_TRAITS
+namespace scry_abi_traits {
+
+// Type d'un membre, dimensions et const/volatile retires.
+template <typename T>
+struct bare { typedef typename std::remove_cv<typename std::remove_all_extents<T>::type>::type type; };
+
+// Les octets se lisent-ils pareil ? Et non : est-ce le meme type ? int64_t est un long sous
+// Linux et un long long sous Windows, sans que rien change a la lecture.
+template <typename Member, typename Expected>
+struct reads_as {
+    typedef typename bare<Member>::type T;
+    static constexpr bool value =
+        std::is_arithmetic<T>::value && sizeof(T) == sizeof(Expected) &&
+        std::is_floating_point<T>::value == std::is_floating_point<Expected>::value &&
+        std::is_signed<T>::value == std::is_signed<Expected>::value &&
+        std::is_same<T, bool>::value == std::is_same<Expected, bool>::value;
+};
+
+// Une reference occupe la place d'un pointeur, mais sizeof donne la taille de l'objet vise.
+template <typename Member>
+struct is_address {
+    typedef typename bare<Member>::type T;
+    static constexpr bool value = std::is_pointer<T>::value || std::is_member_pointer<T>::value ||
+                                  std::is_reference<T>::value || std::is_same<T, std::nullptr_t>::value;
+};
+
+// cl rend 0 pour l'offsetof d'une reference : il lit l'adresse de l'objet vise. Sa place n'y
+// est donc verifiee que par les membres qui suivent et par sizeof de la structure.
+template <typename Member>
+struct no_offsetof {
+#if defined(_MSC_VER) && !defined(__clang__)
+    static constexpr bool value = std::is_reference<Member>::value;
+#else
+    static constexpr bool value = false;
+#endif
+};
+
+}  // namespace scry_abi_traits
 #endif
 
 namespace {{ namespace }} {
@@ -56,8 +100,29 @@ static_assert(alignof({{ s.alias }}) == {{ s.align }}u,
               "Scry : alignof({{ s.name }}) differe de castxml ({{ s.align }}).");
 {% endif %}
 {% for c in s.abi_checks %}
-static_assert(offsetof({{ s.alias }}, {{ c.member }}) == {{ c.offset }}u,
+static_assert({% if c.address %}scry_abi_traits::no_offsetof<decltype({{ s.alias }}::{{ c.member }})>::value || {% endif %}offsetof({{ s.alias }}, {{ c.member }}) == {{ c.offset }}u,
               "Scry : offsetof({{ s.name }}, {{ c.member }}) differe de castxml ({{ c.offset }}).");
+{% if c.size %}
+static_assert({% if c.nature == 'pointer' %}std::is_reference<decltype({{ s.alias }}::{{ c.member }})>::value || {% endif %}sizeof({{ s.alias }}::{{ c.member }}) == {{ c.size }}u,
+              "Scry : sizeof({{ s.name }}::{{ c.member }}) differe de castxml ({{ c.size }}).");
+{% endif %}
+{% if c.dims %}
+static_assert(std::rank<decltype({{ s.alias }}::{{ c.member }})>::value == {{ c.dims | length }}u
+{%- for d in c.dims %} &&
+              std::extent<decltype({{ s.alias }}::{{ c.member }}), {{ loop.index0 }}>::value == {{ d }}u
+{%- endfor %},
+              "Scry : dimensions de {{ s.name }}::{{ c.member }} differentes de castxml ([{{ c.dims | join('][') }}]).");
+{% endif %}
+{% if c.scalar %}
+static_assert(scry_abi_traits::reads_as<decltype({{ s.alias }}::{{ c.member }}), {{ c.scalar }}>::value,
+              "Scry : type de {{ s.name }}::{{ c.member }} different de castxml ({{ c.scalar }}).");
+{% elif c.nature == 'enum' %}
+static_assert(std::is_enum<scry_abi_traits::bare<decltype({{ s.alias }}::{{ c.member }})>::type>::value,
+              "Scry : type de {{ s.name }}::{{ c.member }} different de castxml (enum).");
+{% elif c.nature == 'pointer' %}
+static_assert(scry_abi_traits::is_address<decltype({{ s.alias }}::{{ c.member }})>::value,
+              "Scry : type de {{ s.name }}::{{ c.member }} different de castxml (pointeur).");
+{% endif %}
 {% endfor %}
 
 {% endfor %}

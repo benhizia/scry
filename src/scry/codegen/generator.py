@@ -12,6 +12,8 @@ Deux choses sont emises, et c'est la demonstration centrale du projet :
 """
 
 import os
+import re
+from collections import Counter
 from importlib.resources import files
 from typing import Dict, List, Optional
 
@@ -124,13 +126,17 @@ def _rows(fields, size, base_abs: int, with_holes: bool, vptr: bool = False) -> 
     return out
 
 
+# Dimensions restantes dans l'ecriture d'un element : 'int [3][4]'.
+_DIMS = re.compile(r"\s*\[(\d+)\]")
+
+
 def _checkable(f: model.Field) -> bool:
     return (bool(f.name) and not f.is_static and not f.is_bitfield and not f.is_anonymous
             and f.access == "public" and f.kind != model.BASE)
 
 
 def _offsetof_targets(fields, inherited: bool = True):
-    """(membre, offset absolu) verifiables par offsetof sur la racine.
+    """Membres verifiables par offsetof sur la racine, avec leur offset absolu.
 
     Les membres publics des bases publiques non virtuelles sont compris :
     offsetof(Derivee, membre_herite) donne l'offset du membre dans la
@@ -146,11 +152,40 @@ def _offsetof_targets(fields, inherited: bool = True):
                 if inherited and f.access == "public" and not f.truncated:
                     visit(f.children)
             elif _checkable(f):
-                found.append((f.name, f.abs_offset))
+                found.append(f)
 
     visit(fields)
-    names = [name for name, _ in found]
-    return [(name, offset) for name, offset in found if names.count(name) == 1]
+    names = Counter(f.name for f in found)
+    return [f for f in found if names[f.name] == 1]
+
+
+def _nature(fld: model.Field) -> Dict[str, str]:
+    """Ce que le compilateur doit trouver derriere un membre, dimensions retirees.
+
+    'scalar' : le type fondamental a comparer, vide pour une enum, un pointeur ou une
+    structure ; 'nature' : ce que dit le message.
+    """
+    kind = fld.elem_kind if fld.kind == model.ARRAY else fld.kind
+    if kind in (model.ENUM, model.POINTER):
+        return {"nature": kind, "scalar": ""}
+    if kind != model.FUNDAMENTAL:
+        return {"nature": "", "scalar": ""}
+    written = _DIMS.sub("", fld.elem_type or "") if fld.kind == model.ARRAY else fld.scalar_type
+    scalar = model.canonical_type(written, model.element_size(fld))
+    if scalar not in model.PRINTF_FORMATS:      # type inconnu : la taille seule est verifiee
+        return {"nature": "", "scalar": ""}
+    return {"nature": model.FUNDAMENTAL, "scalar": scalar}
+
+
+def _member_check(fld: model.Field) -> Dict:
+    """Ce qu'abi_checks.h.j2 verifie d'un membre : place, taille, dimensions, type."""
+    dims = []
+    if fld.kind == model.ARRAY and fld.array_len and fld.size:
+        dims = [fld.array_len] + [int(d) for d in _DIMS.findall(fld.elem_type or "")]
+    # Une reference peut-etre : cl ne sait pas en donner l'offsetof.
+    address = fld.kind in (model.POINTER, model.UNKNOWN)
+    return dict(_nature(fld), address=address, member=fld.name, offset=fld.abs_offset,
+                size=fld.size, dims=dims)
 
 
 def _identifiers(names: List[str]) -> Dict[str, str]:
@@ -177,9 +212,8 @@ def struct_context(struct_info: model.Struct, cfg: Config,
     # membre public : on ne genere des assertions que pour ceux-la. Les
     # membres non publics restent couverts par sizeof et par les offsets des
     # membres publics qui les suivent.
-    checks = [{"member": name, "offset": offset}
-              for name, offset in _offsetof_targets(
-                  struct_info.fields, cfg.get_bool("codegen", "abi_inherited", True))]
+    checks = [_member_check(f) for f in _offsetof_targets(
+        struct_info.fields, cfg.get_bool("codegen", "abi_inherited", True))]
 
     ident = ident or _cpp_identifier(struct_info.name)
     return {
