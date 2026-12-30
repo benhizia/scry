@@ -79,3 +79,25 @@ def test_coupe_rien_n_est_ecrit(tmp_path, monkeypatch):
     assert [t[2] for t in it.report.timings] == ["castxml"]
     assert it.report.cache_path is None
     assert not (tmp_path / ".scry_cache").exists()
+
+
+@toolchain.needs_castxml
+def test_le_meme_contenu_a_deux_chemins(tmp_path, monkeypatch):
+    """Le cache de pygccxml ne signe que le contenu : la deuxieme copie rendait 0 structure."""
+    monkeypatch.delenv("SCRY_PATHS_CACHE", raising=False)
+    cfg = load_config(_ini(tmp_path))
+    lus = []
+    for dossier, type_t in (("a", "char"), ("b", "double")):
+        (tmp_path / dossier).mkdir()
+        # Meme header, mais son #include relatif ne designe pas le meme fichier.
+        (tmp_path / dossier / "t.h").write_text("typedef %s T;\n" % type_t, encoding="utf-8")
+        copie = tmp_path / dossier / "q.h"
+        copie.write_text('#pragma once\n#include "t.h"\nstruct Q { T t; };\n', encoding="utf-8")
+        lus.append(copie)
+    for copie, taille in zip(lus, (1, 8)):
+        for attendu in ("castxml", "cache"):
+            it = Introspector(cfg)
+            structs = it.parse([str(copie)])
+            assert [(s.name, s.size) for s in structs] == [("Q", taille)]
+            assert os.path.samefile(structs[0].header, copie)
+            assert it.report.timings[0][2] == attendu

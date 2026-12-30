@@ -57,6 +57,7 @@ PIEGES PYGCCXML, chacun rencontre pour de vrai
     elements <Base> que pygccxml ne lit pas. Voir castxml_bases.
 """
 
+import copy
 import fnmatch
 import glob
 import hashlib
@@ -104,9 +105,26 @@ class _CountingCache(parser.file_cache_t):
         self.scry_path = path
         self.updates = 0
 
+    @staticmethod
+    def _with_path(source_file, configuration):
+        """Configuration dont la signature porte aussi le chemin du header.
+
+        pygccxml reconnait un header a son contenu seul. Le meme header lu a un autre
+        chemin recevait les declarations du premier, situees dans l'autre fichier : aucune
+        n'etait retenue, et la lecture rendait 0 structure sans erreur. Un #include relatif
+        peut aussi y designer un autre fichier. La copie ne sert qu'a la cle du cache.
+        """
+        signed = copy.copy(configuration)
+        signed.working_directory = "%s|%s" % (configuration.working_directory, _norm(source_file))
+        return signed
+
+    def cached_value(self, source_file, configuration):
+        return super().cached_value(source_file, self._with_path(source_file, configuration))
+
     def update(self, source_file, configuration, declarations, included_files):
         self.updates += 1
-        return super().update(source_file, configuration, declarations, included_files)
+        return super().update(source_file, self._with_path(source_file, configuration),
+                              declarations, included_files)
 
 
 def cache_files(cfg: Config) -> List[str]:
