@@ -32,6 +32,9 @@ ui = [
 dev = [
     "pytest>=7.0",
     "ruff>=0.1",
+    # Vues numpy du Python embarque : sans lui, une vingtaine de tests sautent. Pas de
+    # condition sur Python, contrairement a [ui] : pip prend la derniere version compatible.
+    "numpy>=1.21",
     "pybind11>=2.12",
 ]
 # Headers pybind11 pour compiler les bindings generes (scry gen --pybind) :
@@ -52,6 +55,8 @@ where = ["src"]
 # seraient absents du wheel et la generation echouerait apres installation.
 [tool.setuptools.package-data]
 "scry.codegen" = ["templates/*.j2"]
+# Inclus par castxml avant les headers lus en C++20.
+"scry.parsing" = ["*.h"]
 # Protocole de memoire partagee, a inclure par le producteur C++.
 "scry.runtime" = ["*.h"]
 # Source du visualiseur C++ natif, compile par 'scry viewer'.
