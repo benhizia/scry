@@ -44,3 +44,7 @@ de MSVC. Ils ont été complétés, sans toucher aux types :
   compilaient pas, ni donc le module entier.
   Depuis, il porte aussi `std::atomic<T>` (décrit comme `T`, lu et écrit depuis Python
   par `load`/`store`) et des tableaux de `wchar_t` (affichés, mais pas en vue numpy).
+- Les tableaux `const` ou `volatile` à plusieurs dimensions
+  (`16_tableaux_qualifies.hpp`, 30 décembre 2026) : `remove_cv` de pygccxml y perd
+  une dimension. `const char noms[3][4]` était décrit sur 3 octets au lieu de 12, le
+  reste passait pour du padding, et le `.rvndesc` annonçait 3 éléments.

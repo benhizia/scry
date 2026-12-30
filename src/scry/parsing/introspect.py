@@ -46,6 +46,8 @@ PIEGES PYGCCXML, chacun rencontre pour de vrai
     Pour une liste de racines, filtrer sur parent == namespace.
   * Le filtre par fichier compare des chaines. Sur Windows, casse et
     separateurs different, d'ou des listes vides sans erreur.
+  * remove_cv() perd une dimension d'un tableau const ou volatile qui en a
+    plusieurs : const char [3][4] devient char [3]. Passer par _remove_cv.
   * Un type incomplet, pointe mais jamais defini, donne un class_declaration_t
     sans byte_size.
   * Les templates n'existent dans l'AST que s'ils sont instancies.
@@ -153,6 +155,20 @@ def _int_or_none(value) -> Optional[int]:
         return int(round(float(value)))
     except (TypeError, ValueError):
         return None
+
+
+def _remove_cv(t):
+    """declarations.remove_cv, juste aussi sur un tableau a plusieurs dimensions.
+
+    'const char noms[3][4]' est un tableau de tableaux de const char. pygccxml suppose le
+    const juste sous le premier tableau et saute un etage : il rendait un char [3].
+    """
+    if not declarations.is_const(t) and not declarations.is_volatile(t):
+        return t
+    nu = declarations.remove_alias(t)
+    if isinstance(nu, declarations.array_t):
+        return declarations.array_t(_remove_cv(nu.base), nu.size)
+    return declarations.remove_cv(t)
 
 
 def _qualified_name(decl) -> str:
@@ -602,25 +618,25 @@ class Introspector(object):
         t = declarations.remove_alias(decl_type)
         if declarations.is_const(t) or declarations.is_volatile(t):
             ref.is_const = declarations.is_const(t)
-            t = declarations.remove_cv(t)
+            t = _remove_cv(t)
         if declarations.is_reference(t):
             ref.is_reference = True
-            t = declarations.remove_cv(declarations.remove_alias(
+            t = _remove_cv(declarations.remove_alias(
                 declarations.remove_reference(t)))
         while declarations.is_array(t):
             # Un tableau en argument decroit en pointeur : c'est ainsi qu'il
             # se comporte a l'appel, et c'est ce qu'il faut dire au stub.
             ref.is_array = True
             ref.is_pointer = True
-            t = declarations.remove_cv(declarations.remove_alias(
+            t = _remove_cv(declarations.remove_alias(
                 declarations.array_item_type(t)))
         while declarations.is_pointer(t):
             ref.is_pointer = True
-            t = declarations.remove_cv(declarations.remove_alias(
+            t = _remove_cv(declarations.remove_alias(
                 declarations.remove_pointer(t)))
         if declarations.is_const(t):
             ref.is_const = True
-            t = declarations.remove_cv(t)
+            t = _remove_cv(t)
         if declarations.is_void(t):
             return ref
         ref.base = self._bare_field("", t)
@@ -919,9 +935,9 @@ class Introspector(object):
             for var in cls.variables(allow_empty=True, recursive=False):
                 if getattr(var.type_qualifiers, "has_static", False):
                     continue
-                t = declarations.remove_cv(declarations.remove_alias(var.decl_type))
+                t = _remove_cv(declarations.remove_alias(var.decl_type))
                 while declarations.is_array(t):
-                    t = declarations.remove_cv(declarations.remove_alias(
+                    t = _remove_cv(declarations.remove_alias(
                         declarations.array_item_type(t)))
                 # is_class() repond vrai sur un pointeur vers une classe : un
                 # pointeur ne construit rien, il faut l'ecarter d'abord.
@@ -1008,7 +1024,7 @@ class Introspector(object):
         t = declarations.remove_alias(decl_type)
         if declarations.is_const(t) or declarations.is_volatile(t):
             fld.is_const = declarations.is_const(t)
-            t = declarations.remove_cv(t)
+            t = _remove_cv(t)
 
         if not size:
             size = _int_or_none(getattr(t, "byte_size", None))
@@ -1062,7 +1078,7 @@ class Introspector(object):
                 fld.size = self._pointer_size
             # Classe pointee, sans y descendre : les bindings peuvent alors
             # rendre une vue typee sur l'objet pointe plutot qu'une adresse.
-            pointee = declarations.remove_cv(declarations.remove_alias(
+            pointee = _remove_cv(declarations.remove_alias(
                 declarations.remove_reference(declarations.remove_pointer(t))))
             if declarations.is_class(pointee) and not declarations.is_pointer(pointee):
                 try:
@@ -1074,7 +1090,7 @@ class Introspector(object):
                 fld.truncated = "pointer"
                 return
             pointee = declarations.remove_reference(declarations.remove_pointer(t))
-            pointee = declarations.remove_cv(declarations.remove_alias(pointee))
+            pointee = _remove_cv(declarations.remove_alias(pointee))
             if declarations.is_class(pointee):
                 self._descend_class(fld, pointee, depth, seen)
             return
@@ -1137,7 +1153,7 @@ class Introspector(object):
         value_type = None
         for member in getattr(decl, "declarations", []) or []:
             if isinstance(member, declarations.typedef_t) and member.name == "value_type":
-                value_type = declarations.remove_cv(
+                value_type = _remove_cv(
                     declarations.remove_alias(member.decl_type))
                 break
         if value_type is None:
@@ -1183,7 +1199,7 @@ class Introspector(object):
             return None
         for member in getattr(decl, "declarations", []) or []:
             if isinstance(member, declarations.typedef_t) and member.name == "value_type":
-                return declarations.remove_cv(declarations.remove_alias(member.decl_type))
+                return _remove_cv(declarations.remove_alias(member.decl_type))
         for base in getattr(decl, "bases", []) or []:
             found = self._value_type(base.related_class, seen + (id(decl),))
             if found is not None:
@@ -1245,7 +1261,7 @@ class Introspector(object):
         direct = _int_or_none(getattr(t, "byte_size", None))
         if direct:
             return direct
-        t = declarations.remove_cv(declarations.remove_alias(t))
+        t = _remove_cv(declarations.remove_alias(t))
         size = _int_or_none(getattr(t, "byte_size", None))
         if size:
             return size
