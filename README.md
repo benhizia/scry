@@ -226,6 +226,7 @@ ou abandonné.
 
 ```
 pyproject.toml              métadonnées, dépendances, point d'entrée
+docs/                       présentation PowerPoint de Scry (19 diapos, notes comprises)
 scry.ini.example            modèle de paramétrage, à copier en scry.ini
 scry_console.bat            console prête à l'emploi, déploie le venv au besoin
 scry_tests.bat              même préparation, puis pytest
