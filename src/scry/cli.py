@@ -164,6 +164,7 @@ def cmd_gen(args, cfg):
     structs = introspector.parse(args.header)
     path = codegen.generate(structs, cfg, header=args.header)
     print("Ecrit : %s  (%d structures)" % (path, len(structs)))
+    print("Ecrit : %s" % os.path.join(str(cfg.output_dir), cfg.read_header))
     if cfg.emit_abi_checks:
         print("Ecrit : %s" % os.path.join(str(cfg.output_dir), cfg.abi_header))
     if args.pybind:

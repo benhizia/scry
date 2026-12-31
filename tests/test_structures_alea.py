@@ -19,7 +19,7 @@ from scry.runtime import memory
 
 ROOT = Path(__file__).resolve().parent.parent
 ALIAS = ROOT / "Data" / "corpus" / "15_alias_et_bits.hpp"
-TEMPLATE = ROOT / "src" / "scry" / "codegen" / "templates" / "introspection.h.j2"
+TEMPLATE = ROOT / "src" / "scry" / "codegen" / "templates" / "read.h.j2"
 
 
 @toolchain.needs_toolchain
@@ -123,12 +123,12 @@ def test_un_alias_qui_change_de_type_se_voit():
 
 @toolchain.needs_cxx
 def test_lecture_des_bits_dans_le_code_genere(tmp_path):
-    """read_bits et read_sbits, telles que le visualiseur C++ les compile : une seule memoire de
+    """read_bits et read_sbits, telles que Scry les genere : une seule memoire de
     9 octets, tous les decalages, toutes les largeurs. Une page de garde n'est pas necessaire :
     la memoire est allouee a la taille juste, et le compteur d'octets lus est verifie."""
     texte = TEMPLATE.read_text(encoding="utf-8")
     debut = texte.index("inline unsigned long long read_bits(")
-    fin = texte.index("namespace detail {", debut)
+    fin = texte.index("} // namespace", debut)
     fonctions = re.sub(r"\{%.*?%\}|\{\{.*?\}\}", "", texte[debut:fin])
     # Un pointeur qui note le plus haut octet lu.
     fonctions = fonctions.replace("const std::uint8_t* base", "Suivi base")

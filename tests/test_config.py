@@ -140,6 +140,7 @@ def test_valeurs_par_defaut(tmp_path):
     assert cfg.cpp_namespace == "scry"
     assert cfg.output_header == "introspection.generated.h"
     assert cfg.abi_header == "abi_checks.generated.h"
+    assert cfg.read_header == "read.generated.h"
     assert not cfg.follow_pointers and not cfg.include_non_public
     assert cfg.cache_file == tmp_path / config.DEFAULT_CACHE
 

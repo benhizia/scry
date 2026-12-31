@@ -279,6 +279,10 @@ class Config(object):
     def abi_header(self) -> str:
         return self.get("codegen", "abi_header", "abi_checks.generated.h")
 
+    @property
+    def read_header(self) -> str:
+        return self.get("codegen", "read_header", "read.generated.h")
+
     def describe(self) -> str:
         lines = [
             "config      : %s" % (self.source if self.found
