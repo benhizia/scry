@@ -104,7 +104,7 @@ le reste, dont le visualiseur C++ natif (`scry viewer`), fonctionne. La CI teste
 ```
 scry check               vérifie Visual Studio, castxml, vcvars
 scry dump                affiche l'arbre avec offsets et tailles
-scry gen                 écrit Generated/introspection.generated.h et abi_checks.generated.h
+scry gen                 écrit introspection, abi_checks et read.generated.h dans Generated/
 scry json modele.json    exporte le modèle, plateforme comprise
 scry diff ref.json       compare au modèle de référence, code 1 si l'ABI a changé
 scry ui                  visualiseur ImGui
@@ -269,6 +269,7 @@ src/
       templates/
         introspection.h.j2  template du C++ d'introspection
         abi_checks.h.j2     assertions d'ABI seules
+        read.h.j2           fonctions de lecture par offset, sans ImGui
         producer.cpp.j2     producteur de démo
         pybind.h.j2         module embarqué
     producer.py             producteur de démo en mémoire partagée : génération, compilation
@@ -520,7 +521,7 @@ un header qui appelle `std::format` dans son propre code n'est pas lisible.
 
 ## 7. Ce que génère le template, et pourquoi
 
-`scry gen` écrit deux headers dans `Generated/`.
+`scry gen` écrit trois headers dans `Generated/`.
 
 **`abi_checks.generated.h` : des `static_assert` sur `sizeof`, `alignof`,
 `offsetof`, et sur chaque membre.** Il n'a aucune dépendance et ne contient aucun code : il est fait
@@ -597,7 +598,21 @@ python tests/structures_alea.py --lots 200 --wsl Debian   # l'ABI de Linux, depu
 | `release` | `-O2` | aucun |
 | `debug` | `-D_GLIBCXX_DEBUG` | `vector`, `string`, `map`, `optional`… grossissent |
 
-**`introspection.generated.h` : le rendu ImGui.** Il inclut le header ABI.
+**`read.generated.h` : les fonctions de lecture par offset.** `read_at`, `read_bits` et
+leurs voisines, sans ImGui ni header source. Ce sont elles que nomme la ligne « Lecture
+C++ » de l'inspecteur : inclure ce seul fichier suffit pour s'en servir, dans l'espace
+de noms de `[codegen] namespace`.
+
+```cpp
+#include "read.generated.h"
+float altitude = scry::read_at<float>(base, 12);     // base : const uint8_t*
+```
+
+Avec le header d'origine, copier toute la structure est plus simple :
+`std::memcpy(&t, buffer, sizeof t)`, si elle est trivialement copiable. Inclure
+`abi_checks.generated.h` vérifie que sa disposition est la bonne.
+
+**`introspection.generated.h` : le rendu ImGui.** Il inclut les deux autres.
 
 **Des fonctions de rendu qui lisent par offset depuis un `const uint8_t*`.**
 Elles ne nomment jamais le type réel, donc elles fonctionnent indifféremment sur

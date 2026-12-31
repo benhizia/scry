@@ -24,6 +24,7 @@
 #include <type_traits>
 
 #include "imgui.h"
+#include "{{ read_header }}"
 {% if emit_abi_checks %}
 // Assertions sizeof / alignof / offsetof : si ce header compile, les offsets
 // utilises ci-dessous sont ceux de cette configuration de build. Il inclut
@@ -37,68 +38,6 @@
 {% endif %}
 
 namespace {{ namespace }} {
-
-// -----------------------------------------------------------------------------
-// Lecture non alignee depuis un bloc d'octets. Le visualiseur ne possede pas
-// l'objet : il recoit une base et lit par offset, que la base vienne d'une
-// instance locale, d'une memoire partagee ou d'un buffer reseau.
-// -----------------------------------------------------------------------------
-// T peut etre qualifie ('float volatile', 'std::uint16_t const') : on lit le type nu,
-// memcpy ne peut pas ecrire dans un objet const ou volatile.
-template <typename T>
-inline typename std::remove_cv<T>::type read_at(const std::uint8_t* base, std::size_t offset)
-{
-    typename std::remove_cv<T>::type value{};
-    std::memcpy(&value, base + offset, sizeof(value));
-    return value;
-}
-
-inline const char* read_cstr(const std::uint8_t* base, std::size_t offset)
-{
-    return reinterpret_cast<const char*>(base + offset);
-}
-
-// Entier signe de 'size' octets, little-endian : taille reelle d'une enum,
-// qui n'est pas forcement celle d'un int.
-inline long long read_sint(const std::uint8_t* base, std::size_t offset, std::size_t size)
-{
-    unsigned long long raw = 0;
-    std::memcpy(&raw, base + offset, size < sizeof(raw) ? size : sizeof(raw));
-    if (size > 0 && size < sizeof(raw)) {
-        const unsigned long long sign = 1ull << (size * 8u - 1u);
-        raw = (raw ^ sign) - sign;
-    }
-    return static_cast<long long>(raw);
-}
-
-// Champ de bits : 'offset' est l'octet de son premier bit, 'bit_offset' le bit dans cet octet.
-// On lit les seuls octets qui le contiennent. Lire 'size' octets (la taille du type) depuis
-// cet octet debordait de la structure pour son dernier champ, et en perdait la fin dans une
-// structure 'packed', ou il peut s'etaler sur un octet de plus que son type.
-inline unsigned long long read_bits(const std::uint8_t* base, std::size_t offset,
-                                    std::size_t /*size*/, unsigned bit_offset, unsigned bit_width)
-{
-    unsigned long long out = 0;
-    unsigned got = 0;
-    for (std::size_t i = offset + bit_offset / 8u; got < bit_width; ++i) {
-        const unsigned skip = (got == 0u) ? bit_offset % 8u : 0u;
-        out |= static_cast<unsigned long long>(base[i] >> skip) << got;
-        got += 8u - skip;
-    }
-    return (bit_width >= 64u) ? out : (out & ((1ull << bit_width) - 1ull));
-}
-
-// Le meme, signe etendu : -3 sur 5 bits se lit -3, pas 29.
-inline long long read_sbits(const std::uint8_t* base, std::size_t offset, std::size_t size,
-                            unsigned bit_offset, unsigned bit_width)
-{
-    unsigned long long raw = read_bits(base, offset, size, bit_offset, bit_width);
-    if (bit_width > 0u && bit_width < 64u) {
-        const unsigned long long sign = 1ull << (bit_width - 1u);
-        raw = (raw ^ sign) - sign;
-    }
-    return static_cast<long long>(raw);
-}
 
 namespace detail {
 

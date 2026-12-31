@@ -1,6 +1,6 @@
 """Generation du C++ d'introspection a partir du modele, via Jinja.
 
-Deux choses sont emises, et c'est la demonstration centrale du projet :
+Trois choses sont emises :
 
   1. des static_assert sur sizeof et offsetof. Le modele vient de castxml, le
      code compile vient de MSVC. Si les deux ABI divergent, la compilation
@@ -8,7 +8,9 @@ Deux choses sont emises, et c'est la demonstration centrale du projet :
   2. des fonctions de rendu ImGui qui lisent par offset depuis un pointeur
      d'octets. Elles n'ont pas besoin du type reel, donc elles fonctionnent
      aussi bien sur une instance locale que sur un bloc recu par memoire
-     partagee ou par le reseau.
+     partagee ou par le reseau ;
+  3. les fonctions de lecture par offset, seules dans leur header : elles
+     servent sans ImGui, donc dans n'importe quel programme.
 """
 
 import os
@@ -288,6 +290,8 @@ def build_context(structs: List[model.Struct], cfg: Optional[Config] = None,
         "namespace": cfg.cpp_namespace,
         "source_headers": source_headers(structs, cfg, header),
         "abi_header": cfg.abi_header,
+        "read_header": cfg.read_header,
+        "read_guard": "%s_READ_GENERATED_H" % _cpp_identifier(cfg.cpp_namespace).upper(),
         "cl_flags": cfg.cl_flags,
         "emit_abi_checks": cfg.emit_abi_checks,
         # Memes limites que l'IHM Python : resume d'un tableau, et tableau ouvert.
@@ -362,9 +366,10 @@ def generate_abi(structs: List[model.Struct], cfg: Optional[Config] = None,
 
 def generate(structs: List[model.Struct], cfg: Optional[Config] = None,
              header=None) -> str:
-    """Ecrit le header ImGui et, si emit_abi_checks, le header ABI qu'il
-    inclut. Retourne le chemin du header ImGui."""
+    """Ecrit le header ImGui et ceux qu'il inclut : les fonctions de lecture
+    et, si emit_abi_checks, les assertions ABI. Retourne le chemin du header ImGui."""
     cfg = cfg or load_config()
+    _write(cfg, cfg.read_header, render(structs, cfg, "read.h.j2", header=header))
     if cfg.emit_abi_checks:
         generate_abi(structs, cfg, header=header)
     return _write(cfg, cfg.output_header, render(structs, cfg, header=header))

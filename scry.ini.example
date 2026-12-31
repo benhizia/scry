@@ -116,6 +116,8 @@ abi_inherited = true
 ; rien : c'est lui qu'il faut inclure dans le build de l'appli cible.
 output_header = introspection.generated.h
 abi_header = abi_checks.generated.h
+; Fonctions de lecture par offset (read_at, read_bits), sans ImGui.
+read_header = read.generated.h
 
 [viewer]
 ; Visualiseur C++ natif : 'scry viewer --run' ou scry_viewer.bat. Il est
